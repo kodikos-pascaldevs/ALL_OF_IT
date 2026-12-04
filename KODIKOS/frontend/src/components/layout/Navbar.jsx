@@ -5,7 +5,7 @@ const TABS = [
   { id: "rooms", label: "Cold Rooms & IoT" },
   { id: "dispatch", label: "FEFO Dispatch Queue" },
   { id: "intake", label: "Lot Intake" },
-  { id: "benchmark", label: "AI vs FIFO Proof" },
+  { id: "benchmark", label: "Proof vs Baseline" },
 ];
 
 export default function Navbar({ activeTab, onTabChange, health, criticalCount }) {

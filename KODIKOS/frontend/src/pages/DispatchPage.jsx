@@ -37,7 +37,7 @@ export default function DispatchPage({ queue, onDispatchLot }) {
           </p>
         </Card>
         <Card>
-          <p className="text-xs text-slate-400">Value Protected by FEFO Action</p>
+          <p className="text-xs text-slate-400">Value at Risk (Warning or worse)</p>
           <p className="mt-1 text-2xl font-bold text-emerald-400">
             {formatDzd(totalValueAtRisk)}
           </p>

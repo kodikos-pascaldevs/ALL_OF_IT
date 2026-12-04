@@ -6,7 +6,7 @@ import { formatDzd, formatKg } from "../utils/formatters";
 
 export default function BenchmarkPage({ benchmark }) {
   if (!benchmark) {
-    return <Spinner label="Loading 50-lot AI vs FIFO simulation..." />;
+    return <Spinner label="Loading the FIFO vs FEFO simulation..." />;
   }
 
   return (
