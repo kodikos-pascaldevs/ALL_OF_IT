@@ -13,6 +13,7 @@ export default function App() {
     health,
     rooms,
     queue,
+    orders,
     benchmark,
     loading,
     error,
@@ -20,7 +21,9 @@ export default function App() {
     handleReset,
     handleFeed,
     handleCreateLot,
-    handleDispatchLot,
+    handleProposeOrder,
+    handleApproveOrder,
+    handleRejectOrder,
   } = useColdChain();
 
   const criticalCount = queue.filter((l) => l.urgency === "CRITICAL").length;
@@ -57,7 +60,13 @@ export default function App() {
               />
             )}
             {activeTab === "dispatch" && (
-              <DispatchPage queue={queue} onDispatchLot={handleDispatchLot} />
+              <DispatchPage
+                queue={queue}
+                orders={orders}
+                onProposeOrder={handleProposeOrder}
+                onApproveOrder={handleApproveOrder}
+                onRejectOrder={handleRejectOrder}
+              />
             )}
             {activeTab === "intake" && (
               <IntakePage

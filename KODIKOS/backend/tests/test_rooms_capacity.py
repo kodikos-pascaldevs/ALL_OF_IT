@@ -90,12 +90,17 @@ def test_other_rooms_are_unaffected_by_an_intake(client):
     assert after["ROOM-3"] > before["ROOM-3"]
 
 
-def test_dispatching_a_lot_frees_its_volume(client, session):
+def test_dispatching_a_lot_frees_its_volume(client, session, dispatch_via_order):
     before = _room(client, "ROOM-1")
-    lot = next(row for row in lot_repo.list_lots(session) if row.room_id == "ROOM-1")
+    lot = next(
+        row
+        for row in lot_repo.list_lots(session)
+        if row.room_id == "ROOM-1"
+        and row.status == "IN_STORAGE"
+        and row.safe_days_remaining > 0
+    )
 
-    dispatched = client.post(f"/api/lots/{lot.lot_id}/dispatch")
-    assert dispatched.status_code == 200
+    dispatch_via_order(lot.lot_id)
 
     after = _room(client, "ROOM-1")
     assert after["used_m3"] == pytest.approx(before["used_m3"] - lot.volume_m3, abs=0.01)

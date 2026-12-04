@@ -31,10 +31,18 @@ from app.db import seed
 from app.db.bootstrap import prepare_database
 from app.db.session import check_database, get_db, get_session_factory
 from app.domain import alerts as alert_rules
+from app.domain import orders as order_rules
 from app.domain.clock import iso_utc_bound, utc_now, utc_now_iso
 from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
-from app.repositories import alert_repo, excursion_repo, lot_repo, reading_repo, room_repo
+from app.repositories import (
+    alert_repo,
+    excursion_repo,
+    lot_repo,
+    order_repo,
+    reading_repo,
+    room_repo,
+)
 from app.schemas.alert import AlertAck, AlertRecord
 from app.schemas.demo import (
     ClockAdvance,
@@ -46,6 +54,7 @@ from app.schemas.demo import (
 )
 from app.schemas.excursion import ExcursionRecord
 from app.schemas.lot import LotCreate, LotRecord
+from app.schemas.order import OrderApprove, OrderCreate, OrderRecord, OrderReject
 from app.schemas.room import RoomState, RoomView
 from app.schemas.telemetry import ReadingRecord, TelemetryAccepted, TelemetryIn
 from app.services import alerts as alert_service
@@ -53,6 +62,7 @@ from app.services import clock as clock_service
 from app.services import demo as demo_service
 from app.services import freshness as freshness_service
 from app.services import occupancy as occupancy_service
+from app.services import orders as order_service
 from app.services import telemetry as telemetry_service
 from app.telemetry.mqtt_bridge import MqttBridge
 
@@ -526,22 +536,104 @@ def create_lot(payload: LotCreate, db: Session = Depends(get_db)):
     return lot
 
 
-@app.post("/api/lots/{lot_id}/dispatch")
-def dispatch_lot(lot_id: str, db: Session = Depends(get_db)):
-    row = lot_repo.get_lot(db, lot_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Lot not found")
-    if row.status == "DISPATCHED":
-        raise HTTPException(status_code=400, detail="Lot already dispatched")
+# ---------------------------------------------------------------------------
+# Dispatch orders: propose, approve, reject (FR-17, FR-18, FR-21)
+#
+# There is deliberately no "dispatch this lot now" route. Approval is the only
+# path that moves a lot, and it requires a named human. Removing the direct route
+# is what makes that a property of the API, not a convention.
+# ---------------------------------------------------------------------------
+@app.get("/api/orders", response_model=List[OrderRecord])
+def get_orders(
+    status: Literal["pending", "approved", "rejected", "all"] = "all",
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """The dispatch order log, newest first."""
+    wanted = {
+        "pending": order_rules.PENDING,
+        "approved": order_rules.APPROVED,
+        "rejected": order_rules.REJECTED,
+        "all": None,
+    }[status]
+    return [
+        order_repo.to_schema(db, row)
+        for row in order_repo.list_orders(db, status=wanted, limit=limit)
+    ]
 
-    lot_repo.mark_dispatched(db, row, utc_now_iso())
-    db.commit()
-    stale = freshness_service.stale_room_ids(db)
-    return {
-        "message": f"Dispatch order generated for {row.lot_id}",
-        "certificate_id": f"CERT-DZ-{row.lot_id}",
-        "lot": lot_repo.to_schema(row, estimate_unconfirmed=row.room_id in stale),
-    }
+
+@app.post("/api/orders", response_model=OrderRecord, status_code=201)
+def create_order(payload: OrderCreate, db: Session = Depends(get_db)):
+    """Propose a dispatch. The order is created PENDING and moves no lot (FR-17)."""
+    try:
+        row = order_service.propose(db, payload)
+        db.commit()
+    except order_service.LotNotFound as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=f"Lot {exc.lot_id} not found") from None
+    except order_service.LotNotEligible as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail=f"Lot {exc.lot_id} {exc.reason}."
+        ) from None
+    return order_repo.to_schema(db, row)
+
+
+@app.post("/api/orders/{order_id}/approve", response_model=OrderRecord)
+def approve_order(order_id: int, payload: OrderApprove, db: Session = Depends(get_db)):
+    """Approve a pending order. The only path that dispatches lots (FR-18)."""
+    try:
+        row = order_service.approve(db, order_id, payload.actor)
+        db.commit()
+    except order_service.OrderNotFound:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Order not found") from None
+    except order_service.ApprovalRequiresName:
+        db.rollback()
+        raise HTTPException(
+            status_code=403, detail="Approval requires a named signed-in user."
+        ) from None
+    except order_service.OrderNotPending as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail=f"This order is already {exc.status.lower()}."
+        ) from None
+    except order_service.OrderStale as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Order is stale: lot {exc.lot_id} {exc.reason}. Re-propose the dispatch."
+            ),
+        ) from None
+    return order_repo.to_schema(db, row)
+
+
+@app.post("/api/orders/{order_id}/reject", response_model=OrderRecord)
+def reject_order(order_id: int, payload: OrderReject, db: Session = Depends(get_db)):
+    """Reject a pending order with a reason. Moves no lot."""
+    try:
+        row = order_service.reject(db, order_id, payload.actor, payload.reason)
+        db.commit()
+    except order_service.OrderNotFound:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Order not found") from None
+    except order_service.ApprovalRequiresName:
+        db.rollback()
+        raise HTTPException(
+            status_code=403, detail="Rejection requires a named signed-in user."
+        ) from None
+    except order_service.RejectionRequiresReason:
+        db.rollback()
+        raise HTTPException(
+            status_code=422, detail="A rejection must include a reason."
+        ) from None
+    except order_service.OrderNotPending as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail=f"This order is already {exc.status.lower()}."
+        ) from None
+    return order_repo.to_schema(db, row)
 
 
 @app.get("/api/benchmark")

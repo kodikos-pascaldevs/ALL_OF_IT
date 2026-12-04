@@ -54,8 +54,23 @@ export async function createLot(payload) {
   return data;
 }
 
-export async function dispatchLot(lotId) {
-  const { data } = await client.post(`/api/lots/${lotId}/dispatch`);
+export async function fetchOrders({ status = "all", limit = 50 } = {}) {
+  const { data } = await client.get("/api/orders", { params: { status, limit } });
+  return data;
+}
+
+export async function createOrder(payload) {
+  const { data } = await client.post("/api/orders", payload);
+  return data;
+}
+
+export async function approveOrder(orderId, actor) {
+  const { data } = await client.post(`/api/orders/${orderId}/approve`, { actor });
+  return data;
+}
+
+export async function rejectOrder(orderId, actor, reason) {
+  const { data } = await client.post(`/api/orders/${orderId}/reject`, { actor, reason });
   return data;
 }
 

@@ -242,8 +242,22 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-34 / TASK-36 — pending order and named approval
+**Status: API READY · UI READY** (certificate, QR and SHA-256 are T41/T42/T46)
+
+| | |
+|---|---|
+| **Inputs** | **Propose:** tick lots in the queue (expired and held lots are blocked), then buyer, truck, planned date and transit hours; the proposer name is shown. **Approve:** one click as the named manager. **Reject:** a required reason. |
+| **Outputs** | Proposing creates an order in `PENDING` and **moves no lot** — lots stay `IN_STORAGE` and stay in the queue. Approving moves the lots to `DISPATCHED` atomically, records approver + timestamp, and they leave the queue; the order moves to **Recent Decisions**. Rejecting records who/why and moves nothing. A second approve/reject is **409**; an anonymous approve is **403**. |
+| **API** | `GET /api/orders?status=pending|approved|rejected|all` → newest first; each record carries `order_id, lot_ids, buyer_code, truck, planned_date, transit_h, status, proposed_by, proposed_at, approved_by/at, rejected_by/at/reason, lots[]`. `POST /api/orders {lot_ids, buyer_code, truck, planned_date, transit_h, proposed_by}` → **201 PENDING**. `POST /api/orders/{id}/approve {actor}` → **403** anonymous, **409** if not pending or a lot moved since the proposal, **200** otherwise. `POST /api/orders/{id}/reject {actor, reason}` → **422** without a reason, **403** anonymous. |
+| **Rules** | A lot that is `HELD`, not `IN_STORAGE`, or has **no remaining shelf life** is refused at proposal (409). Approval re-checks every lot inside the transaction before moving any, so a stale lot in a multi-lot order refuses the whole order rather than half-dispatching it (FR-21, and the seam T40 builds on). The old direct `POST /lots/{id}/dispatch` route is **removed**: approval is the only way a lot leaves storage (FR-18). |
+| **User-visible change** | Dispatch is now two steps a human cannot skip: propose, then a named manager approves. Nothing leaves the store on a single click, and the log says who approved what and when. |
+| **Done check** | Verified live: propose LOT-103 + LOT-101 → `PENDING`, both still `IN_STORAGE` and still in the queue; anonymous approve → **403**; named approve → both `DISPATCHED`, queue 9→8; second approve → **409**; reject blank reason → **422**, with reason → `REJECTED`, lot unchanged; a lot dispatched by another order then approved → **409** stale. |
+
+---
+
 ### Slice 5 — `T34–T43` Human-approved dispatch, certificate, QR
-**Status: PLANNED**
+**Status: PARTIAL — T34, T36 done. Certificate, QR, SHA-256 (T41, T42, T46) pending.**
 
 | | |
 |---|---|
@@ -346,4 +360,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-14 | Excursion records: `GET /rooms/{id}/excursions`, open/close lifecycle, one life charge per event instead of per reading; each room card gains an excursion log. |
 | 2026-12-04 | TASK-15 | Stale sensor: rooms report `LIVE`/`STALE`/`NO_DATA` derived from the last reading; stale lots are `estimate_unconfirmed`; demo can pause the feed. |
 | 2026-12-04 | TASK-16 | Alert log: `GET /alerts`, `POST /alerts/{id}/ack`; stale alerts auto-close on recovery, excursion alerts stay open until acked; derived escalation after 10 min; Alerts panel on Rooms. |
+| 2026-12-04 | TASK-34/36 | Dispatch orders: propose (`PENDING`, moves no lot) then named approve/reject; expired, held and stale lots refused; direct `/lots/{id}/dispatch` removed. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

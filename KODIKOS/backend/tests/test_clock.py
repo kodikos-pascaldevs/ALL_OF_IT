@@ -137,9 +137,13 @@ def test_new_intake_uses_the_simulated_clock(client):
     assert lot["received_at"] > _clock(client)["real_now"]
 
 
-def test_dispatch_freezes_a_lot(client, session):
-    lot = next(row for row in lot_repo.list_lots(session) if row.status == "IN_STORAGE")
-    client.post(f"/api/lots/{lot.lot_id}/dispatch")
+def test_dispatch_freezes_a_lot(client, session, dispatch_via_order):
+    lot = next(
+        row
+        for row in lot_repo.list_lots(session)
+        if row.status == "IN_STORAGE" and row.safe_days_remaining > 0
+    )
+    dispatch_via_order(lot.lot_id)
     before = _lots(client)[lot.lot_id]
 
     _advance(client, 24 * 5)

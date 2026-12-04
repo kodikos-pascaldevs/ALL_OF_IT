@@ -312,6 +312,62 @@ class AlertRow(Base):
     )
 
 
+class DispatchOrderRow(Base):
+    """A proposed dispatch that a named human must approve.
+
+    A proposal moves no lot. ``PROPOSED`` is deliberately *not* a lot state: a lot
+    named in a pending order is still ``IN_STORAGE``, and pending membership is
+    derived from ``status = 'PENDING'`` here. That is what makes "nothing happens
+    until someone approves" a property of the data, not a convention.
+
+    Approval records who and when and is the only path that moves lots. There is
+    no delete, so the order log keeps both the proposal and the decision.
+    """
+
+    __tablename__ = "dispatch_order"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    # JSON array of lot ids. The order is a proposal about lots, not a parent of
+    # them; a lot is not owned by an order until that order is approved.
+    lot_ids_json: Mapped[str] = mapped_column(String(1000), nullable=False)
+    buyer_code: Mapped[str] = mapped_column(String(80), nullable=False)
+    truck: Mapped[str] = mapped_column(String(80), nullable=False)
+    planned_date: Mapped[str] = mapped_column(String(40), nullable=False)
+    transit_h: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PENDING")
+    proposed_by: Mapped[str] = mapped_column(String(80), nullable=False)
+    proposed_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    approved_by: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    approved_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    rejected_by: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    rejected_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    rejection_reason: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('PENDING', 'APPROVED', 'REJECTED')", name="ck_order_status"
+        ),
+        CheckConstraint("transit_h >= 0 AND transit_h <= 168", name="ck_order_transit"),
+        # An approved order names its approver; an unapproved one has none.
+        CheckConstraint(
+            "(status = 'APPROVED' AND approved_by IS NOT NULL AND approved_at IS NOT NULL) "
+            "OR (status <> 'APPROVED' AND approved_at IS NULL)",
+            name="ck_order_approval",
+        ),
+        # A rejection names who rejected it, when, and why. A rejection without a
+        # reason is not a decision anyone can act on.
+        CheckConstraint(
+            "(status = 'REJECTED' AND rejected_by IS NOT NULL AND rejected_at IS NOT NULL "
+            "AND rejection_reason IS NOT NULL) "
+            "OR (status <> 'REJECTED' AND rejected_at IS NULL)",
+            name="ck_order_rejection",
+        ),
+        Index("ix_order_status_proposed", "status", "proposed_at"),
+    )
+
+
 class SettingRow(Base):
     """Key/value settings that must survive a restart: schema version, demo seed, clock."""
 

@@ -15,7 +15,15 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db import seed
-from ..db.models import AlertRow, ExcursionRow, LotRow, ReadingRow, RoomRow, SettingRow
+from ..db.models import (
+    AlertRow,
+    DispatchOrderRow,
+    ExcursionRow,
+    LotRow,
+    ReadingRow,
+    RoomRow,
+    SettingRow,
+)
 from ..repositories import setting_repo
 from ..schemas.demo import ResetResult
 
@@ -39,6 +47,7 @@ def reset(session: Session) -> ResetResult:
     # room with RESTRICT, so deleting a room before its children would be refused
     # - correctly.
     session.execute(delete(AlertRow))
+    session.execute(delete(DispatchOrderRow))
     session.execute(delete(ExcursionRow))
     session.execute(delete(ReadingRow))
     session.execute(delete(LotRow))

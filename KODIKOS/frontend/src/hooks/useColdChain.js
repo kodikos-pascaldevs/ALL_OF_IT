@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  approveOrder,
   createLot,
-  dispatchLot,
+  createOrder,
   fetchBenchmark,
   fetchDispatchQueue,
   fetchHealth,
+  fetchOrders,
   fetchRooms,
+  rejectOrder,
   resetRoom,
   setFeedPaused,
   triggerRoomExcursion,
@@ -15,20 +18,23 @@ export function useColdChain(pollMs = 2500) {
   const [health, setHealth] = useState({ status: "connecting", mqtt_connected: false, wokwi_live: false });
   const [rooms, setRooms] = useState([]);
   const [queue, setQueue] = useState([]);
+  const [orders, setOrders] = useState([]);
   const [benchmark, setBenchmark] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const refreshAll = useCallback(async () => {
     try {
-      const [h, r, q] = await Promise.all([
+      const [h, r, q, o] = await Promise.all([
         fetchHealth(),
         fetchRooms(),
         fetchDispatchQueue(),
+        fetchOrders(),
       ]);
       setHealth(h);
       setRooms(r);
       setQueue(q);
+      setOrders(o);
       setError("");
     } catch (err) {
       setError(err.message || "Backend connection failed");
@@ -74,16 +80,29 @@ export function useColdChain(pollMs = 2500) {
     return lot;
   };
 
-  const handleDispatchLot = async (lotId) => {
-    const res = await dispatchLot(lotId);
+  const handleProposeOrder = async (payload) => {
+    const order = await createOrder(payload);
     await refreshAll();
-    return res;
+    return order;
+  };
+
+  const handleApproveOrder = async (orderId, actor) => {
+    const order = await approveOrder(orderId, actor);
+    await refreshAll();
+    return order;
+  };
+
+  const handleRejectOrder = async (orderId, actor, reason) => {
+    const order = await rejectOrder(orderId, actor, reason);
+    await refreshAll();
+    return order;
   };
 
   return {
     health,
     rooms,
     queue,
+    orders,
     benchmark,
     loading,
     error,
@@ -92,6 +111,8 @@ export function useColdChain(pollMs = 2500) {
     handleReset,
     handleFeed,
     handleCreateLot,
-    handleDispatchLot,
+    handleProposeOrder,
+    handleApproveOrder,
+    handleRejectOrder,
   };
 }

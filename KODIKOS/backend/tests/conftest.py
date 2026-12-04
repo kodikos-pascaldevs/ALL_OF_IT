@@ -76,3 +76,34 @@ def session():
 
     with get_session_factory()() as db_session:
         yield db_session
+
+
+@pytest.fixture()
+def dispatch_via_order(client):
+    """Dispatch a lot the only way the API allows: propose, then approve.
+
+    There is no direct dispatch route anymore (FR-18). Tests that only care about
+    the post-dispatch state use this instead of restating the order workflow.
+    """
+
+    def _dispatch(lot_id: str, actor: str = "Test Manager") -> dict:
+        created = client.post(
+            "/api/orders",
+            json={
+                "lot_ids": [lot_id],
+                "buyer_code": "BUY-TEST",
+                "truck": "TRUCK-TEST",
+                "planned_date": "2026-12-05",
+                "transit_h": 4,
+                "proposed_by": "Test Supervisor",
+            },
+        )
+        assert created.status_code == 201, created.text
+        approved = client.post(
+            f"/api/orders/{created.json()['order_id']}/approve",
+            json={"actor": actor},
+        )
+        assert approved.status_code == 200, approved.text
+        return approved.json()
+
+    return _dispatch
