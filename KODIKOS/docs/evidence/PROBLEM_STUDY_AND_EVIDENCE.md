@@ -1,12 +1,12 @@
 # SmartStock Agro — Full Problem Study, Verified Numbers & Kodikos 3.0 Evidence
 
-This document compiles all verified statistics, economic figures, technical parameters, and official citations extracted from the two reference documents in `refrence/`—plus external studies—mapped directly to the **Kodikos 3.0 Judging Criteria** (55 pts Business).
+This document compiles all verified statistics, economic figures, technical parameters, and official citations extracted from the two reference documents in `docs/reference/`—plus external studies—mapped directly to the **Kodikos 3.0 Judging Criteria** (55 pts Business).
 
 ---
 
 ## 1. Core Sources & References
 
-### A. Primary Documents in `refrence/`
+### A. Primary Documents in `docs/reference/`
 1. **Haddad, S. & Mahtar, R. (2026).** *"The impact of cold storage facilities on the commercial regulation of the Algeria fruit sector: Issues and Challenges."* *Journal of Economic Additions*, Vol. 10, N° 01, pp. 838–858 (University of Algiers 3). Uses official **ONS**, **MADR**, **Ministry of Commerce**, **BTR1**, **FAO**, and **World Bank** data.
 2. **GIZ Algeria — InnovAgro (Feb 2025).** *"SmartStock Agro: Intelligent refrigerated warehouses to optimise post-harvest storage"* (Business Opportunity Sheet N°04, *35 Agritech Business Opportunities in Algeria*).
 
