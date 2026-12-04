@@ -1,0 +1,93 @@
+# SmartStock Agro
+
+**Decision support for cold-store dispatch.** Shows which lot to ship first, why that lot and not another, and what value is at risk.
+
+> Not a refrigeration controller. The system reads sensor data and recommends; it **cannot** switch cooling, ventilation, or any equipment. That is a deliberate design boundary, enforced by tests.
+
+---
+
+## Quick start
+
+```bash
+cd KODIKOS
+./scripts/dev.sh start
+```
+
+Open **http://127.0.0.1:5173**. The app uses a built-in Python simulator, so it needs **no network, no broker and no hardware**.
+
+| Command | What it does |
+|---|---|
+| `./scripts/dev.sh start` | install deps on first run, start backend + frontend |
+| `./scripts/dev.sh status` | what is running, plus API health |
+| `./scripts/dev.sh logs` | tail both logs |
+| `./scripts/dev.sh test` | run the backend test suite |
+| `./scripts/dev.sh stop` | stop both servers |
+
+Manual equivalent:
+
+```bash
+# terminal 1 - API on :8000
+cd KODIKOS/backend
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn main:app --reload --port 8000
+
+# terminal 2 - UI on :5173
+cd KODIKOS/frontend
+npm install && npm run dev
+```
+
+## Tests
+
+```bash
+cd KODIKOS/backend && .venv/bin/python -m pytest
+```
+
+37 tests covering: no equipment-control path, configuration defaults and refusals, and HTTP contract smoke tests.
+
+## Configuration
+
+Defaults are safe: simulator as the telemetry source, no socket opened, CORS restricted to local dev. Overrides are environment variables, documented in [`backend/.env.example`](./backend/.env.example).
+
+Real sensors are **optional** and off by default:
+
+```bash
+export SMARTSTOCK_TELEMETRY_SOURCE=mqtt
+export SMARTSTOCK_MQTT_HOST=coldstore.local   # a PRIVATE broker
+```
+
+Public brokers are refused at startup, because anyone could then inject readings.
+
+## Repo map
+
+```
+KODIKOS/
+├── backend/       FastAPI API, domain logic, tests
+├── frontend/      React + Vite + Tailwind UI
+├── simulation/    dispatch-policy benchmark
+├── scripts/       dev runner
+├── docs/          specification, audit, roadmap, design, frontend contract
+└── iot_wokwi/     OPTIONAL sensor fixture; not part of the live demo
+```
+
+## Docs
+
+Start at [`docs/00_INDEX.md`](./docs/00_INDEX.md).
+
+| Doc | Purpose |
+|---|---|
+| `SPECIFICATION.md` | requirements, FR-01–FR-37 |
+| `02_IMPLEMENTATION_AUDIT.md` | requirement-by-requirement status |
+| `03_IMPLEMENTATION_ROADMAP.md` | task plan |
+| `08_P0_SYSTEM_DESIGN.md` | architecture, data model, APIs, flows |
+| `10_FRONTEND_CONTRACT.md` | what each screen needs as input and gives as output |
+
+## Status
+
+This is a work in progress. The protocol is:
+
+- **Estimated remaining commercial life** is a configurable heuristic from crop data, intake quality, delay and temperature history. It is not machine learning, and it is not a guarantee.
+- Historical benchmark figures from the early prototype are **not** product results and must not be quoted as such.
+
+## Licence
+
+Hackathon project — Kodikos 3.0.

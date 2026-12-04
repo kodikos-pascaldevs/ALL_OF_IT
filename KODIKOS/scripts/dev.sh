@@ -81,10 +81,29 @@ status() {
   curl -sS --max-time 2 "http://127.0.0.1:$BACKEND_PORT/api/health" 2>/dev/null && echo || true
 }
 
+usage_help() {
+  cat >&2 <<'EOF'
+usage: scripts/dev.sh [start|stop|status|logs|test]
+
+  start    install deps if needed, start backend + frontend, wait for health
+  stop     stop both servers
+  status   show what is running and the API health
+  logs     tail the backend and frontend logs
+  test     run the backend test suite
+EOF
+}
+
 case "${1:-start}" in
   start)  start ;;
   stop)   stop ;;
   status) status ;;
   logs)   tail -n 50 "$backend_log" "$frontend_log" 2>/dev/null || true ;;
-  *) echo "usage: $0 [start|stop|status|logs]" >&2; exit 2 ;;
+  test)
+    if [ ! -x "$ROOT/backend/.venv/bin/pytest" ]; then
+      echo "Installing test dependencies..."
+      "$ROOT/backend/.venv/bin/pip" install --quiet -r "$ROOT/backend/requirements-dev.txt"
+    fi
+    ( cd "$ROOT/backend" && .venv/bin/python -m pytest )
+    ;;
+  *) usage_help; exit 2 ;;
 esac
