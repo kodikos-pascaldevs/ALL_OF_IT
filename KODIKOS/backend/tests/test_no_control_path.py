@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 from main import app
-from models import RoomState
-from mqtt_bridge import MqttBridge
+from app.schemas.room import RoomState
+from app.telemetry.mqtt_bridge import MqttBridge
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 

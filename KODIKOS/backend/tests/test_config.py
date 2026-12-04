@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from config import (
+from app.core.config import (
     DEFAULT_CORS_ORIGINS,
     PUBLIC_BROKERS,
     ConfigError,
@@ -119,7 +119,7 @@ def test_settings_are_cached_and_cache_can_be_reset(monkeypatch):
     first = get_settings()
     assert get_settings() is first
 
-    from config import reset_settings_cache
+    from app.core.config import reset_settings_cache
 
     monkeypatch.setenv("SMARTSTOCK_SIMULATOR_INTERVAL_S", "7")
     reset_settings_cache()

@@ -32,7 +32,7 @@ def client():
 @pytest.fixture(autouse=True)
 def clean_smartstock_env(monkeypatch):
     """Every test starts from the documented defaults, not the developer's shell."""
-    from config import reset_settings_cache
+    from app.core.config import reset_settings_cache
 
     for name in list(os.environ):
         if name.startswith("SMARTSTOCK_"):

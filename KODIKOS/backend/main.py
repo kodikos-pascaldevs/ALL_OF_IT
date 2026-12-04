@@ -10,18 +10,15 @@ from typing import Dict, List, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from config import ConfigError, Settings, get_settings
-from fefo_engine import (
-    CROP_PROFILES,
-    build_new_lot,
-    classify_urgency,
-    compute_safe_days,
-    create_initial_lots,
-    create_initial_rooms,
-    utc_now_iso,
-)
-from models import LotCreate, LotRecord, RoomState
-from mqtt_bridge import MqttBridge
+from app.core.config import ConfigError, Settings, get_settings
+from app.db.seed import create_initial_lots, create_initial_rooms
+from app.domain.clock import utc_now_iso
+from app.domain.crops import CROP_PROFILES
+from app.domain.lot_factory import build_new_lot
+from app.domain.shelf_life import classify_urgency, compute_safe_days
+from app.schemas.lot import LotCreate, LotRecord
+from app.schemas.room import RoomState
+from app.telemetry.mqtt_bridge import MqttBridge
 
 # Allow importing the benchmark simulation from ../simulation
 ROOT_DIR = Path(__file__).resolve().parent.parent
