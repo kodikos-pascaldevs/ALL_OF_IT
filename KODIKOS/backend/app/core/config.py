@@ -17,6 +17,11 @@ Environment variables (all optional unless noted):
     SMARTSTOCK_SIMULATOR_INTERVAL_S  seconds between samples (default: 5)
     SMARTSTOCK_CORS_ORIGINS       comma separated allow-list (default: local dev)
     SMARTSTOCK_DATABASE_URL       SQLAlchemy URL (default: sqlite file in backend/)
+    SMARTSTOCK_TELEMETRY_KEY      shared key for POST /api/telemetry (default: unset)
+
+A telemetry key is unset by default, and that means telemetry *writes* are refused
+rather than accepted: an open ingest endpoint lets anyone forge a cold-chain
+record. The simulator writes in-process and does not need the key.
 
 Configuration errors are raised at startup, never at request time. A misconfigured
 deployment should fail loudly and immediately, not serve half-broken data.
@@ -123,14 +128,20 @@ class Settings:
     mqtt_username: str
     mqtt_password: str
     database_url: str
+    telemetry_key: str
 
     @property
     def mqtt_enabled(self) -> bool:
         """True only when the operator deliberately opted into a broker."""
         return self.telemetry_source == "mqtt"
 
+    @property
+    def telemetry_writes_enabled(self) -> bool:
+        """Machine writes need a configured key; without one the endpoint refuses."""
+        return bool(self.telemetry_key)
+
     def describe(self) -> dict:
-        """Safe-to-log summary. Never includes the password."""
+        """Safe-to-log summary. Never includes a password or the telemetry key."""
         return {
             "telemetry_source": self.telemetry_source,
             "simulator_interval_s": self.simulator_interval_s,
@@ -138,6 +149,7 @@ class Settings:
             "mqtt_port": self.mqtt_port if self.mqtt_enabled else None,
             "mqtt_use_tls": self.mqtt_use_tls if self.mqtt_enabled else None,
             "database_url": _redact_database_url(self.database_url),
+            "telemetry_key_configured": self.telemetry_writes_enabled,
         }
 
 
@@ -167,6 +179,20 @@ def _validate_broker(host: str, allow_public: bool) -> None:
             "readings. Use a private broker, or set SMARTSTOCK_MQTT_ALLOW_PUBLIC=true "
             "if you accept that risk."
         )
+
+
+# A guessable key is worse than no key, because it looks protected and is not.
+MIN_TELEMETRY_KEY_LENGTH = 16
+
+
+def _telemetry_key() -> str:
+    key = _text("SMARTSTOCK_TELEMETRY_KEY")
+    if key and len(key) < MIN_TELEMETRY_KEY_LENGTH:
+        raise ConfigError(
+            f"SMARTSTOCK_TELEMETRY_KEY must be at least {MIN_TELEMETRY_KEY_LENGTH} "
+            "characters: the endpoint it protects writes cold-chain evidence."
+        )
+    return key
 
 
 def load_settings() -> Settings:
@@ -202,6 +228,7 @@ def load_settings() -> Settings:
         database_url=_validate_database_url(
             _text("SMARTSTOCK_DATABASE_URL", DEFAULT_DATABASE_URL)
         ),
+        telemetry_key=_telemetry_key(),
     )
 
 

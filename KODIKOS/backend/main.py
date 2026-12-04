@@ -19,24 +19,29 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import ConfigError, Settings, get_settings
+from app.core.security import require_telemetry_key
 from app.db import seed
 from app.db.bootstrap import prepare_database
-from app.db.session import check_database, get_db, get_session_factory, init_db
+from app.db.session import check_database, get_db, get_session_factory
 from app.domain.clock import utc_now_iso
 from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
-from app.domain.shelf_life import classify_urgency, compute_safe_days
 from app.repositories import lot_repo, room_repo
 from app.schemas.demo import ClockAdvance, ClockState, ResetRequest, ResetResult
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
+from app.schemas.telemetry import TelemetryAccepted, TelemetryIn
 from app.services import clock as clock_service
 from app.services import demo as demo_service
 from app.services import occupancy as occupancy_service
+from app.services import telemetry as telemetry_service
 from app.telemetry.mqtt_bridge import MqttBridge
 
 # Allow importing the benchmark simulation from ../simulation
@@ -60,64 +65,27 @@ last_sensor_seen: float = 0.0
 
 
 # ---------------------------------------------------------------------------
-# Domain helpers used by the simulator and the telemetry handler
+# Telemetry paths
 # ---------------------------------------------------------------------------
-def apply_excursion_penalty(session: Session, room: "RoomState | object") -> None:
-    """Penalise remaining life for lots in a room that is out of range.
-
-    NOTE: this charges a penalty per telemetry tick, which over-penalises long
-    excursions. It is preserved here to avoid mixing a behaviour change into the
-    persistence change; slice 2 replaces it with one excursion record plus ageing
-    from the temperature series.
-    """
-    temp_excess = max(0.0, room.temp_c - (room.target_temp_c + 1.5))
-    eth_excess = max(0.0, room.ethylene_ppm - room.max_ethylene_ppm)
-    if temp_excess <= 0 and eth_excess <= 0:
-        return
-
-    penalty_tick = round((temp_excess * 0.08) + (eth_excess * 0.03), 2)
-    for lot in lot_repo.list_by_room(session, room.room_id):
-        lot.excursion_penalty_days = round(lot.excursion_penalty_days + penalty_tick, 2)
-        lot.safe_days_remaining = compute_safe_days(
-            lot.crop,
-            lot.intake_quality_score,
-            lot.pre_arrival_delay_hours,
-            lot.days_in_storage,
-            lot.excursion_penalty_days,
-        )
-        lot.urgency = classify_urgency(lot.safe_days_remaining)
-
-
 def handle_sensor_telemetry(payload: dict) -> None:
-    """Ingest one sample from the optional sensor bridge.
+    """Ingest one sample from the optional MQTT bridge.
 
-    Sensor fields only. Relay or override keys in the payload are ignored: this
-    service never observes or acts on equipment control state.
+    The payload is validated by the same schema as the HTTP endpoint, so a device
+    cannot send a field the API would reject. The room comes from the payload: the
+    earlier version hardcoded ROOM-1, which meant a sensor in another room silently
+    overwrote the citrus room.
     """
     global last_sensor_seen
 
     session = get_session_factory()()
     try:
-        room = room_repo.get_room(session, "ROOM-1")
-        if room is None:
-            return
-
+        sample = TelemetryIn.model_validate(payload)
+        telemetry_service.ingest(session, sample, source="MQTT")
         last_sensor_seen = time.time()
-        room.temp_c = float(payload.get("temp_c", room.temp_c))
-        room.humidity_pct = float(payload.get("humidity_pct", room.humidity_pct))
-        room.ethylene_ppm = float(payload.get("ethylene_ppm", room.ethylene_ppm))
-        room.door_open = bool(payload.get("door_open", room.door_open))
-        room.excursion_active = (
-            room.temp_c > room.target_temp_c + 1.5
-            or room.ethylene_ppm > room.max_ethylene_ppm
-            or room.door_open
-        )
-        room.last_updated = utc_now_iso()
-        apply_excursion_penalty(session, room)
         session.commit()
     except Exception:
         session.rollback()
-        logger.exception("Failed to ingest a sensor reading")
+        logger.exception("Rejected a sensor payload")
     finally:
         session.close()
 
@@ -143,24 +111,28 @@ def _build_mqtt_bridge() -> Optional[MqttBridge]:
 mqtt_bridge: Optional[MqttBridge] = _build_mqtt_bridge()
 
 
-def _next_sample(room, rng: random.Random) -> tuple[float, float, float]:
+def _next_sample(room, rng: random.Random) -> tuple[float, float, float, bool]:
     """One simulated observation for a room, following the room's own excursion state."""
     if room.excursion_active:
         temp = round(min(room.target_temp_c + 7.5, room.temp_c + rng.uniform(0.2, 0.7)), 1)
         ethylene = round(min(38.0, room.ethylene_ppm + rng.uniform(0.5, 1.5)), 1)
         humidity = round(min(97.0, room.humidity_pct + rng.uniform(0.1, 0.5)), 1)
+        door_open = True
     else:
         temp = round(room.target_temp_c + rng.uniform(-0.3, 0.6), 1)
         humidity = round(87.0 + rng.uniform(-1.5, 2.0), 1)
         ethylene = round(max(1.0, 3.5 + rng.uniform(-0.8, 1.2)), 1)
-    return temp, humidity, ethylene
+        door_open = False
+    return temp, humidity, ethylene, door_open
 
 
 async def simulator_loop() -> None:
     """Generate sensor readings for every room on a fixed interval.
 
     This is the default telemetry source, so the demo needs no network, no broker
-    and no hardware. It writes sensor readings only: no relays, no setpoints.
+    and no hardware. It writes through the same service as a real device, so the
+    history it produces is indistinguishable in shape from measured data - only the
+    ``source`` column says which one it was.
     """
     interval = settings.simulator_interval_s
     rng = random.Random(seed.DEMO_SEED)
@@ -174,12 +146,18 @@ async def simulator_loop() -> None:
                 if room.room_id == "ROOM-1" and (now_ts - last_sensor_seen) < 8.0:
                     continue
 
-                temp, humidity, ethylene = _next_sample(room, rng)
-                room.temp_c = temp
-                room.humidity_pct = humidity
-                room.ethylene_ppm = ethylene
-                room.last_updated = utc_now_iso()
-                apply_excursion_penalty(session, room)
+                temp, humidity, ethylene, door_open = _next_sample(room, rng)
+                telemetry_service.ingest(
+                    session,
+                    TelemetryIn(
+                        room_id=room.room_id,
+                        temp_c=temp,
+                        humidity_pct=humidity,
+                        ethylene_ppm=ethylene,
+                        door_open=door_open,
+                    ),
+                    source="SIMULATOR",
+                )
             session.commit()
         except Exception:
             session.rollback()
@@ -217,6 +195,42 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
+# Error format (NFR-09: a code and a readable detail, every time)
+# ---------------------------------------------------------------------------
+_STATUS_CODES = {
+    400: "BAD_REQUEST",
+    401: "UNAUTHORIZED",
+    403: "FORBIDDEN",
+    404: "NOT_FOUND",
+    405: "METHOD_NOT_ALLOWED",
+    409: "CONFLICT",
+    422: "INVALID_INPUT",
+    503: "UNAVAILABLE",
+}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error_handler(request, exc: StarletteHTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "code": _STATUS_CODES.get(exc.status_code, "ERROR"),
+            "detail": exc.detail,
+        },
+        headers=getattr(exc, "headers", None),
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc: RequestValidationError):
+    """Flatten Pydantic's list of internals into one sentence a UI can show."""
+    first = exc.errors()[0]
+    field = ".".join(str(part) for part in first.get("loc", ()) if part != "body")
+    detail = f"{field}: {first['msg']}" if field else str(first["msg"])
+    return JSONResponse(status_code=422, content={"code": "INVALID_INPUT", "detail": detail})
+
+
+# ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
 @app.get("/api/health")
@@ -224,10 +238,40 @@ def health():
     return {
         "status": "ok",
         "telemetry_source": settings.telemetry_source,
+        "telemetry_writes": "enabled" if settings.telemetry_writes_enabled else "disabled",
         "mqtt_connected": mqtt_bridge.connected if mqtt_bridge is not None else False,
         "wokwi_live": (time.time() - last_sensor_seen) < 8.0,
         "database": "ok" if check_database() else "error",
     }
+
+
+@app.post("/api/telemetry", response_model=TelemetryAccepted, status_code=201)
+def ingest_telemetry(
+    payload: TelemetryIn,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_telemetry_key),
+):
+    """Machine-facing ingest: validate one sample and store it.
+
+    Protected by ``X-Telemetry-Key``. If no key is configured the endpoint refuses
+    every write (503) instead of accepting anonymous cold-chain evidence.
+    """
+    try:
+        result = telemetry_service.ingest(db, payload, source="HTTP")
+        db.commit()
+    except telemetry_service.UnknownRoom as exc:
+        db.rollback()
+        raise HTTPException(status_code=404, detail=f"Unknown room {exc.room_id!r}") from None
+    except Exception:
+        db.rollback()
+        raise
+
+    return TelemetryAccepted(
+        reading_id=result.reading.reading_id,
+        room_id=result.reading.room_id,
+        ts=result.reading.ts,
+        room_status=result.room_status,
+    )
 
 
 @app.get("/api/rooms", response_model=List[RoomView])
@@ -253,33 +297,53 @@ def get_rooms(db: Session = Depends(get_db)):
 
 @app.post("/api/rooms/{room_id}/excursion", response_model=RoomState)
 def trigger_excursion(room_id: str, db: Session = Depends(get_db)):
-    """DEMO ONLY: inject a simulated excursion so the demo is repeatable."""
+    """DEMO ONLY: inject a simulated excursion so the demo is repeatable.
+
+    The injected values go through the normal telemetry path, so the excursion is a
+    real reading in the history and the lots are penalised by the same code that
+    handles a real one.
+    """
     room = room_repo.get_room(db, room_id)
     if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
-    room.excursion_active = True
-    room.temp_c = round(room.target_temp_c + 5.8, 1)
-    room.ethylene_ppm = round(room.max_ethylene_ppm + 8.5, 1)
-    room.door_open = True
-    room.last_updated = utc_now_iso()
-    apply_excursion_penalty(db, room)
+    telemetry_service.ingest(
+        db,
+        TelemetryIn(
+            room_id=room.room_id,
+            temp_c=round(room.target_temp_c + 5.8, 1),
+            humidity_pct=round(min(99.0, room.humidity_pct + 4.0), 1),
+            ethylene_ppm=round(room.max_ethylene_ppm + 8.5, 1),
+            door_open=True,
+        ),
+        source="SIMULATOR",
+    )
     db.commit()
     return room_repo.to_schema(room)
 
 
 @app.post("/api/rooms/{room_id}/reset", response_model=RoomState)
 def reset_room(room_id: str, db: Session = Depends(get_db)):
-    """DEMO ONLY: clear a simulated excursion and return the room to its nominal reading."""
+    """DEMO ONLY: clear a simulated excursion and return the room to its nominal reading.
+
+    Also a normal reading, so the recovery is visible in the history rather than
+    the excursion simply vanishing from the record.
+    """
     room = room_repo.get_room(db, room_id)
     if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
-    room.excursion_active = False
-    room.door_open = False
-    room.temp_c = room.target_temp_c
-    room.ethylene_ppm = 3.0
-    room.last_updated = utc_now_iso()
+    telemetry_service.ingest(
+        db,
+        TelemetryIn(
+            room_id=room.room_id,
+            temp_c=room.target_temp_c,
+            humidity_pct=round(room.max_humidity_pct - 2.0, 1),
+            ethylene_ppm=3.0,
+            door_open=False,
+        ),
+        source="SIMULATOR",
+    )
     db.commit()
     return room_repo.to_schema(room)
 

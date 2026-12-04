@@ -134,8 +134,23 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-12 — telemetry ingestion with validation and a machine key
+**Status: API READY · UI PENDING**
+
+| | |
+|---|---|
+| **Inputs** | No user input. Machine input only: `POST /api/telemetry` with header `X-Telemetry-Key`. Body is sensor fields only: `room_id`, `temp_c`, `humidity_pct`, `ethylene_ppm`, `door_open`. Unknown fields are **rejected**, so the client must send exactly these. |
+| **Outputs** | Every sample is stored in a new append-only `reading` table and becomes the room's latest observation. The server stamps the timestamp; a client cannot choose it. The room's `excursion_active` flag is computed from the reading. The built-in simulator and the demo excursion buttons write through the same path, so simulated and measured data have the same shape and differ only in `source`. |
+| **API** | `POST /api/telemetry` → **201** `{reading_id, room_id, ts, room_status}`. Errors: **422** invalid/unknown field (`temp_c: Input should be less than or equal to 80`), **404** unknown room, **401** wrong/missing key, **503** no key configured (writes disabled). |
+| **Error format change** | **Every error now returns `{code, detail}`**, e.g. `{"code": "NOT_FOUND", "detail": "Unknown room 'ROOM-9'"}`. The UI must render `detail` (a string) and may branch on `code`. It must **not** assume `detail` is a list of Pydantic errors any more. |
+| **Health** | `GET /api/health` adds `telemetry_writes`: `enabled` or `disabled`. Never exposes the key. |
+| **Screen** | Rooms: the temperature is now the latest stored reading, so it keeps changing while the demo runs. No new screen. |
+| **Done check** | Verified live: valid sample → 201 and the room updated; 500 °C → 422; unknown field → 422; unknown room → 404; no key → 401, and with the key unset entirely → 503. 19 readings survived a restart. |
+
+---
+
 ### Slice 2 — `T12–T16` Telemetry, history, excursion records, stale sensor
-**Status: PLANNED**
+**Status: PARTIAL — T12 done. T13 (history endpoint), T14 (excursion records), T15 (stale), T16 (alerts) pending.**
 
 | | |
 |---|---|
@@ -272,4 +287,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-08 | Three rooms with `capacity_m3`; occupancy derived from lots; over-capacity intake is 409. |
 | 2026-12-04 | TASK-09 | Simulated clock: lots carry `received_at`, 24 h costs one day, offset persists, demo banner required. |
 | 2026-12-04 | TASK-10 | Demo reset: one transaction restores the seed and today's clock; wrong confirmation is refused. |
+| 2026-12-04 | TASK-12 | Telemetry ingest + `reading` table; machine key; every error is now `{code, detail}`. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

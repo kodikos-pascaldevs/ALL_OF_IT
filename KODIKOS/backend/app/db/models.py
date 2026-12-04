@@ -1,8 +1,8 @@
 """Database tables.
 
-Scope of this slice: ``room``, ``lot`` and ``app_setting``. Readings, excursions,
-orders, certificates and events arrive with the slices that need them, so the
-schema never carries tables nothing writes to.
+Scope of this slice: ``room``, ``lot``, ``reading`` and ``app_setting``.
+Excursions, orders, certificates and events arrive with the slices that need them,
+so the schema never carries tables nothing writes to.
 
 Constraints live in the database, not only in Pydantic. A rule that matters
 (positive weight, valid state, known room) must survive a direct SQL insert, a
@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -123,6 +124,51 @@ class LotRow(Base):
         # The queue query is "in storage, ordered by remaining life".
         Index("ix_lot_queue", "status", "safe_days_remaining"),
         Index("ix_lot_room_status", "room_id", "status"),
+    )
+
+
+class ReadingRow(Base):
+    """One sensor sample. Evidence, so it is append-only.
+
+    Nothing in the application updates or deletes a reading. The unique
+    ``(room_id, ts)`` constraint means the same sample cannot be stored twice, and
+    the range CHECKs mean a physically impossible value cannot be stored even by a
+    script that bypasses the API.
+
+    ``room`` keeps the *latest* observation so the rooms list is one query, but the
+    reading table is the history. A room row that is overwritten every five seconds
+    is not a history and never can be.
+    """
+
+    __tablename__ = "reading"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("room.room_id", ondelete="RESTRICT"), nullable=False
+    )
+    # ISO 8601 UTC, stamped by the server on receipt. A client-supplied timestamp
+    # would let a caller place a reading inside an excursion it never measured.
+    ts: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    temp_c: Mapped[float] = mapped_column(Float, nullable=False)
+    humidity_pct: Mapped[float] = mapped_column(Float, nullable=False)
+    ethylene_ppm: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    door_open: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    # Which path produced the sample: the built-in simulator, the MQTT bridge, or
+    # a direct HTTP post. Kept because a simulated reading and a measured one must
+    # never be confused later.
+    source: Mapped[str] = mapped_column(String(16), nullable=False, default="SIMULATOR")
+
+    __table_args__ = (
+        CheckConstraint("temp_c >= -30 AND temp_c <= 80", name="ck_reading_temp"),
+        CheckConstraint("humidity_pct >= 0 AND humidity_pct <= 100", name="ck_reading_rh"),
+        CheckConstraint("ethylene_ppm >= 0 AND ethylene_ppm <= 100", name="ck_reading_ethylene"),
+        CheckConstraint("source IN ('SIMULATOR', 'MQTT', 'HTTP')", name="ck_reading_source"),
+        # Also the index for "this room, between these times": a unique constraint
+        # in SQLite is a unique index, so a second index on the same columns would
+        # only cost writes.
+        UniqueConstraint("room_id", "ts", name="uq_reading_room_ts"),
     )
 
 

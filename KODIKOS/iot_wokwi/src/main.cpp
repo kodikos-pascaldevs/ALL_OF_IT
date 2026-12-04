@@ -92,9 +92,13 @@ void loop() {
     bool doorOpen = (digitalRead(DOOR_SWITCH_PIN) == HIGH);
 
     // Build JSON telemetry payload. Sensor readings only.
+    //
+    // The field set must match the server's TelemetryIn schema exactly: the ingest
+    // endpoint rejects unknown fields (NFR-09), so a stray field would make every
+    // reading fail. The crop is not sent because the server already knows which
+    // crop a room holds, and a device must not be able to contradict it.
     JsonDocument doc;
     doc["room_id"] = "ROOM-1";
-    doc["crop"] = "Citrus (Washington Navel)";
     doc["temp_c"] = round(temp * 10.0) / 10.0;
     doc["humidity_pct"] = round(hum * 10.0) / 10.0;
     doc["ethylene_ppm"] = round(ethylenePpm * 10.0) / 10.0;

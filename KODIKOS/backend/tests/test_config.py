@@ -93,9 +93,12 @@ def test_describe_never_leaks_the_password(monkeypatch):
     monkeypatch.setenv("SMARTSTOCK_TELEMETRY_SOURCE", "mqtt")
     monkeypatch.setenv("SMARTSTOCK_MQTT_HOST", "coldstore.local")
     monkeypatch.setenv("SMARTSTOCK_MQTT_PASSWORD", "hunter2")
+    monkeypatch.setenv("SMARTSTOCK_TELEMETRY_KEY", "a-very-secret-telemetry-key")
 
     described = load_settings().describe()
     assert "hunter2" not in str(described)
+    assert "a-very-secret-telemetry-key" not in str(described)
+    assert described["telemetry_key_configured"] is True
     assert set(described) == {
         "telemetry_source",
         "simulator_interval_s",
@@ -103,6 +106,7 @@ def test_describe_never_leaks_the_password(monkeypatch):
         "mqtt_port",
         "mqtt_use_tls",
         "database_url",
+        "telemetry_key_configured",
     }
 
 
