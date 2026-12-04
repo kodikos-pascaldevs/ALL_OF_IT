@@ -11,7 +11,7 @@ from .crops import get_profile, volume_m3_for
 from .shelf_life import classify_urgency, compute_safe_days
 
 
-def build_new_lot(payload: LotCreate, next_num: int) -> LotRecord:
+def build_new_lot(payload: LotCreate, next_num: int, received_at: str) -> LotRecord:
     """Create a freshly received lot: zero days in storage, no excursion penalty."""
     profile = get_profile(payload.crop)
     safe_days = compute_safe_days(
@@ -29,6 +29,7 @@ def build_new_lot(payload: LotCreate, next_num: int) -> LotRecord:
         weight_kg=payload.weight_kg,
         value_dzd=payload.weight_kg * profile["price_per_kg_dzd"],
         volume_m3=volume_m3_for(payload.crop, payload.weight_kg),
+        received_at=received_at,
         intake_quality_score=payload.intake_quality_score,
         pre_arrival_delay_hours=payload.pre_arrival_delay_hours,
         days_in_storage=0,

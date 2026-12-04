@@ -9,11 +9,12 @@ occupancy only tells the truth when a room has a capacity it can approach.
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Dict, List
 
 from sqlalchemy.orm import Session
 
-from ..domain.clock import utc_now_iso
+from ..domain.clock import utc_now
 from ..domain.crops import get_profile, volume_m3_for
 from ..domain.shelf_life import classify_urgency, compute_safe_days
 from ..repositories import lot_repo, room_repo, setting_repo
@@ -69,7 +70,7 @@ _SEED_LOTS = (
 
 def create_initial_rooms() -> Dict[str, RoomState]:
     """Seed room state. Observation only - no relay or override state exists."""
-    now = utc_now_iso()
+    now = utc_now().isoformat()
     rooms: Dict[str, RoomState] = {}
     for room_id, name, crop, capacity_m3, target_temp, max_rh, max_eth in _SEED_ROOMS:
         rooms[room_id] = RoomState(
@@ -92,6 +93,7 @@ def create_initial_rooms() -> Dict[str, RoomState]:
 
 def create_initial_lots() -> List[LotRecord]:
     lots: List[LotRecord] = []
+    now = utc_now()
     for lot_id, crop, room_id, supplier, weight, quality, delay, age, excursion in _SEED_LOTS:
         price = get_profile(crop)["price_per_kg_dzd"]
         safe_days = compute_safe_days(crop, quality, delay, age, excursion)
@@ -104,6 +106,7 @@ def create_initial_lots() -> List[LotRecord]:
                 weight_kg=weight,
                 value_dzd=weight * price,
                 volume_m3=volume_m3_for(crop, weight),
+                received_at=(now - timedelta(days=age)).isoformat(),
                 intake_quality_score=quality,
                 pre_arrival_delay_hours=delay,
                 days_in_storage=age,

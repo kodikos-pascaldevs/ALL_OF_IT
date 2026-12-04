@@ -28,6 +28,7 @@ class LotRecord(BaseModel):
     weight_kg: int
     value_dzd: int
     volume_m3: float = 0.0
+    received_at: str = ""
     intake_quality_score: float
     pre_arrival_delay_hours: int
     days_in_storage: int

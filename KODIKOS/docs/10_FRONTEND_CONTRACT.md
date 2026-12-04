@@ -95,8 +95,21 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-09 — simulated clock and demo mode
+**Status: API READY · UI PENDING**
+
+| | |
+|---|---|
+| **Inputs** | Demo-only controls: **Advance 6 h** / **Advance 24 h** / custom hours (1–720, forward only). `POST /api/demo/clock {"hours": 24}`. |
+| **Outputs** | `GET /api/demo/clock` → `{simulated_now, real_now, offset_hours, lots_updated}`. Advancing re-ages **every lot still in storage**: `days_in_storage` grows, `safe_days_remaining` falls by the same number of whole days, `urgency` is reclassified, and the queue re-orders. 23 h costs nothing; 24 h costs exactly one day. The offset is persisted, so a restart does not silently reset the demo. Dispatched lots are frozen — their numbers are what the certificate records. |
+| **API** | `GET /api/demo/clock`, `POST /api/demo/clock`. `POST /api/lots` now stamps `received_at` from the simulated clock. `LotRecord` adds `received_at`. |
+| **User-visible change** | **A persistent "Simulated time +2 d" banner whenever `offset_hours > 0`.** This is not decoration: without it the screen shows a future date and a judge will read it as broken or as fake data. With it, the demo is visibly a simulation. |
+| **Done check** | Verified live: `+24 h` re-aged all 9 lots, each losing exactly 1.0 day (three were already clamped at 0); `+23 h` changed nothing; offset 47 survived a restart; `-5`, `0` and `9999` hours were refused with 422. |
+
+---
+
 ### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
-**Status: PARTIAL — T06, T07, T08, T11 done. T09 (clock) and T10 (reset) pending.**
+**Status: PARTIAL — T06, T07, T08, T09, T11 done. T10 (demo reset) pending.**
 
 | | |
 |---|---|
@@ -244,4 +257,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-04 | Simulator is the default source. MQTT is opt-in and private; `/api/health` adds `telemetry_source`. |
 | 2026-12-04 | TASK-06 | SQLite persistence. Data survives a restart; `/api/health` adds `database`. |
 | 2026-12-04 | TASK-08 | Three rooms with `capacity_m3`; occupancy derived from lots; over-capacity intake is 409. |
+| 2026-12-04 | TASK-09 | Simulated clock: lots carry `received_at`, 24 h costs one day, offset persists, demo banner required. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

@@ -31,8 +31,10 @@ from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
 from app.domain.shelf_life import classify_urgency, compute_safe_days
 from app.repositories import lot_repo, room_repo
+from app.schemas.demo import ClockAdvance, ClockState
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
+from app.services import clock as clock_service
 from app.services import occupancy as occupancy_service
 from app.telemetry.mqtt_bridge import MqttBridge
 
@@ -297,7 +299,7 @@ def create_lot(payload: LotCreate, db: Session = Depends(get_db)):
     if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
-    lot = build_new_lot(payload, lot_repo.next_lot_number(db))
+    lot = build_new_lot(payload, lot_repo.next_lot_number(db), clock_service.simulated_now_iso(db))
 
     # Capacity is a real constraint, not a warning: accepting a lot that does not
     # fit would make the occupancy the operator trusts a lie.
@@ -352,3 +354,28 @@ def get_benchmark():
 @app.get("/api/crops")
 def get_crops():
     return CROP_PROFILES
+
+
+# ---------------------------------------------------------------------------
+# Demo controls (repeatability, not equipment)
+# ---------------------------------------------------------------------------
+@app.get("/api/demo/clock", response_model=ClockState)
+def get_demo_clock(db: Session = Depends(get_db)):
+    """Current simulated time. The UI shows this so nobody mistakes it for real time."""
+    return clock_service.state(db)
+
+
+@app.post("/api/demo/clock", response_model=ClockState)
+def advance_demo_clock(payload: ClockAdvance, db: Session = Depends(get_db)):
+    """Advance the simulated clock and re-age every lot still in storage.
+
+    Forward only: moving the clock back would make remaining life grow, which is
+    not something that happens to fruit.
+    """
+    try:
+        result = clock_service.advance(db, payload.hours)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return result

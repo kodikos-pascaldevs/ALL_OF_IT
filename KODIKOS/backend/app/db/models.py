@@ -90,6 +90,9 @@ class LotRow(Base):
     value_dzd: Mapped[int] = mapped_column(Integer, nullable=False)
     # Storage volume implied by weight and crop bulk density, fixed at intake.
     volume_m3: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    # When the lot arrived. Age is derived from this and the clock, so it is the
+    # only source of truth for how long the lot has been stored.
+    received_at: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
 
     intake_quality_score: Mapped[float] = mapped_column(Float, nullable=False)
     pre_arrival_delay_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
