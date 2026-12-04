@@ -16,7 +16,6 @@ export default function App() {
     benchmark,
     loading,
     error,
-    handleCommand,
     handleExcursion,
     handleReset,
     handleCreateLot,
@@ -49,7 +48,6 @@ export default function App() {
             {activeTab === "rooms" && (
               <RoomsPage
                 rooms={rooms}
-                onCommand={handleCommand}
                 onExcursion={handleExcursion}
                 onReset={handleReset}
                 onGoToDispatch={() => setActiveTab("dispatch")}

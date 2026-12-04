@@ -7,7 +7,6 @@ import {
   fetchHealth,
   fetchRooms,
   resetRoom,
-  sendRoomCommand,
   triggerRoomExcursion,
 } from "../api/coldchain";
 
@@ -53,11 +52,6 @@ export function useColdChain(pollMs = 2500) {
     return () => clearInterval(timer);
   }, [refreshAll, loadBenchmark, pollMs]);
 
-  const handleCommand = async (roomId, payload) => {
-    await sendRoomCommand(roomId, payload);
-    await refreshAll();
-  };
-
   const handleExcursion = async (roomId) => {
     await triggerRoomExcursion(roomId);
     await refreshAll();
@@ -88,7 +82,6 @@ export function useColdChain(pollMs = 2500) {
     loading,
     error,
     refreshAll,
-    handleCommand,
     handleExcursion,
     handleReset,
     handleCreateLot,

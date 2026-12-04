@@ -3,6 +3,13 @@ from pydantic import BaseModel, Field
 
 
 class RoomState(BaseModel):
+    """Observed state of a cold room. Read-only: this API only reports, never commands.
+
+    There is deliberately no relay, setpoint or manual-override field. SmartStock is
+    decision support; equipment control stays with the facility's own refrigeration
+    controller. Never add a writable equipment field here.
+    """
+
     room_id: str
     name: str
     crop: str
@@ -14,18 +21,8 @@ class RoomState(BaseModel):
     humidity_pct: float
     ethylene_ppm: float
     door_open: bool
-    cooling_relay: bool
-    vent_relay: bool
-    manual_override: bool
     excursion_active: bool = False
     last_updated: str
-
-
-class RoomCommand(BaseModel):
-    target_temp: Optional[float] = None
-    manual_override: Optional[bool] = None
-    cooling: Optional[bool] = None
-    ventilation: Optional[bool] = None
 
 
 class LotCreate(BaseModel):

@@ -1,18 +1,20 @@
 import json
 import logging
 from typing import Callable, Optional
+
 import paho.mqtt.client as mqtt
 
 logger = logging.getLogger("mqtt_bridge")
 
+# Read-only telemetry bridge. There is no command/publish channel by design:
+# SmartStock must never be able to switch refrigeration or ventilation equipment.
 MQTT_BROKER = "broker.hivemq.com"
 MQTT_PORT = 1883
 TOPIC_TELEMETRY = "smartstock/dz/room1/telemetry"
-TOPIC_CMD = "smartstock/dz/room1/cmd"
 
 
 class MqttBridge:
-    """Connects to HiveMQ broker to receive Wokwi ESP32 telemetry and send commands."""
+    """Subscribes to ESP32 telemetry. Receive-only; it cannot send commands."""
 
     def __init__(self, on_telemetry: Callable[[dict], None]):
         self.on_telemetry = on_telemetry
@@ -34,12 +36,6 @@ class MqttBridge:
         if self.client is not None:
             self.client.loop_stop()
             self.client.disconnect()
-
-    def publish_command(self, cmd_payload: dict) -> bool:
-        if self.client is None or not self.connected:
-            return False
-        self.client.publish(TOPIC_CMD, json.dumps(cmd_payload))
-        return True
 
     def _on_connect(self, client, userdata, flags, reason_code, properties):
         self.connected = True

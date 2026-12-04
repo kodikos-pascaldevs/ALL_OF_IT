@@ -1,11 +1,10 @@
-import { AlertTriangle, DoorOpen, Droplets, Fan, Flame, RotateCcw, Snowflake, Thermometer, Wind } from "lucide-react";
+import { AlertTriangle, DoorOpen, Droplets, Flame, RotateCcw, Thermometer, Wind } from "lucide-react";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import { formatTime } from "../utils/formatters";
 
 export default function RoomsPage({
   rooms,
-  onCommand,
   onExcursion,
   onReset,
   onGoToDispatch,
@@ -88,7 +87,7 @@ export default function RoomsPage({
                   <p className={`mt-1 text-xl font-bold ${isHot ? "text-rose-400" : "text-white"}`}>
                     {room.temp_c}°C
                   </p>
-                  <p className="text-[11px] text-slate-500">Target: {room.target_temp_c}°C</p>
+                  <p className="text-[11px] text-slate-500">Optimal: {room.target_temp_c}°C</p>
                 </div>
 
                 <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
@@ -120,67 +119,6 @@ export default function RoomsPage({
                     {room.door_open ? "OPEN" : "CLOSED"}
                   </p>
                   <p className="text-[11px] text-slate-500">{formatTime(room.last_updated)}</p>
-                </div>
-              </div>
-
-              {/* Relays & Remote Controls */}
-              <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-3">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-300">Regulation Relays</span>
-                  <button
-                    onClick={() =>
-                      onCommand(room.room_id, {
-                        manual_override: !room.manual_override,
-                        cooling: room.cooling_relay,
-                        ventilation: room.vent_relay,
-                      })
-                    }
-                    className={`rounded-lg px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                      room.manual_override
-                        ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                    }`}
-                  >
-                    {room.manual_override ? "Manual Override ON" : "Auto Mode"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    disabled={!room.manual_override}
-                    onClick={() =>
-                      onCommand(room.room_id, {
-                        manual_override: true,
-                        cooling: !room.cooling_relay,
-                      })
-                    }
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
-                      room.cooling_relay
-                        ? "border-cyan-500/50 bg-cyan-500/20 text-cyan-300"
-                        : "border-slate-800 bg-slate-900 text-slate-400"
-                    } ${room.manual_override ? "cursor-pointer hover:opacity-90" : "opacity-80 cursor-not-allowed"}`}
-                  >
-                    <Snowflake className="h-3.5 w-3.5" />
-                    Cooling {room.cooling_relay ? "ON" : "OFF"}
-                  </button>
-
-                  <button
-                    disabled={!room.manual_override}
-                    onClick={() =>
-                      onCommand(room.room_id, {
-                        manual_override: true,
-                        ventilation: !room.vent_relay,
-                      })
-                    }
-                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
-                      room.vent_relay
-                        ? "border-amber-500/50 bg-amber-500/20 text-amber-300"
-                        : "border-slate-800 bg-slate-900 text-slate-400"
-                    } ${room.manual_override ? "cursor-pointer hover:opacity-90" : "opacity-80 cursor-not-allowed"}`}
-                  >
-                    <Fan className="h-3.5 w-3.5" />
-                    Vent {room.vent_relay ? "ON" : "OFF"}
-                  </button>
                 </div>
               </div>
 

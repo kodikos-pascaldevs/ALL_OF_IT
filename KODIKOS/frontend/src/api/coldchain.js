@@ -15,11 +15,6 @@ export async function fetchRooms() {
   return data;
 }
 
-export async function sendRoomCommand(roomId, payload) {
-  const { data } = await client.post(`/api/rooms/${roomId}/command`, payload);
-  return data;
-}
-
 export async function triggerRoomExcursion(roomId) {
   const { data } = await client.post(`/api/rooms/${roomId}/excursion`);
   return data;

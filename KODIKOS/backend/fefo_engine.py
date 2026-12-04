@@ -52,6 +52,7 @@ def classify_urgency(safe_days: float) -> str:
 
 
 def create_initial_rooms() -> Dict[str, RoomState]:
+    """Seed room state. Observation only - no relay or override state exists."""
     now = utc_now_iso()
     return {
         "ROOM-1": RoomState(
@@ -66,9 +67,6 @@ def create_initial_rooms() -> Dict[str, RoomState]:
             humidity_pct=88.0,
             ethylene_ppm=3.2,
             door_open=False,
-            cooling_relay=False,
-            vent_relay=False,
-            manual_override=False,
             last_updated=now,
         ),
     }
