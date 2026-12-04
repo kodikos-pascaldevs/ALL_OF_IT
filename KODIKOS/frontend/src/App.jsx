@@ -1,74 +1,169 @@
-import { useState } from "react";
-import Navbar from "./components/layout/Navbar";
-import Spinner from "./components/ui/Spinner";
-import { useColdChain } from "./hooks/useColdChain";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import DashboardLayout from "./components/layout/DashboardLayout";
+import { useSmartStock } from "./hooks/useSmartStock";
+import LandingPage from "./pages/LandingPage";
+import TodayPage from "./pages/TodayPage";
 import RoomsPage from "./pages/RoomsPage";
-import DispatchPage from "./pages/DispatchPage";
-import IntakePage from "./pages/IntakePage";
-import BenchmarkPage from "./pages/BenchmarkPage";
+import RoomDetailPage from "./pages/RoomDetailPage";
+import QueuePage from "./pages/QueuePage";
+import LotDetailPage from "./pages/LotDetailPage";
+import CertificatePage from "./pages/CertificatePage";
+
+const DASHBOARD_PREFIXES = [
+  "/dashboard",
+  "/rooms",
+  "/queue",
+  "/lots",
+  "/orders",
+  "/certificate",
+];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState("rooms");
-  const {
-    health,
-    rooms,
-    queue,
-    benchmark,
-    loading,
-    error,
-    handleCommand,
-    handleExcursion,
-    handleReset,
-    handleCreateLot,
-    handleDispatchLot,
-  } = useColdChain();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isDashboardRoute = DASHBOARD_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  const s = useSmartStock({ enabled: isDashboardRoute });
 
-  const criticalCount = queue.filter((l) => l.urgency === "CRITICAL").length;
+  const atRiskCount = s.queue.filter((l) =>
+    ["WARNING", "CRITICAL", "EXPIRED"].includes(l.status_class)
+  ).length;
+  const pendingCount = s.orders.filter((o) => o.status === "PENDING").length;
+
+  const openRoomDetail = (roomId) => {
+    navigate(`/rooms/${roomId}`);
+  };
+
+  const openLot = (lotId) => {
+    navigate(`/lots/${lotId}`);
+  };
+
+  const footer = (
+    <footer className="border-t border-[#0F2942]/10 pt-4 text-xs text-[#0F2942]/65">
+      Source: {s.health.telemetry_source} · Last checked {s.lastCheckedSec}s ago
+    </footer>
+  );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <Navbar
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        health={health}
-        criticalCount={criticalCount}
-      />
+    <Routes>
+      {/* Standalone landing route without sidebar dashboard shell */}
+      <Route path="/" element={<LandingPage />} />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {error && (
-          <div className="mb-5 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
-            Backend connection issue: {error}. Make sure FastAPI is running on{" "}
-            <code className="font-mono">http://localhost:8000</code>.
-          </div>
-        )}
+      {/* Sidebar dashboard routes */}
+      <Route
+        element={
+          <DashboardLayout
+            atRiskCount={atRiskCount}
+            pendingCount={pendingCount}
+            footer={footer}
+            offline={s.offline}
+            datasetName={s.datasetName}
+            seed={s.seed}
+            onRefresh={s.refreshHealth}
+          />
+        }
+      >
+        <Route
+          path="/dashboard"
+          element={
+            <TodayPage
+              rooms={s.rooms}
+              queue={s.queue}
+              alerts={s.alerts}
+              transitH={s.transitH}
+              onTransitChange={s.setTransitH}
+              roomFilter={s.roomFilter}
+              onRoomFilterChange={s.setRoomFilter}
+              role={s.role}
+              offline={s.offline}
+              onRefresh={s.refreshHealth}
+              onAckAlert={s.acknowledgeAlert}
+              onOpenRoomDetail={openRoomDetail}
+              onOpenLot={openLot}
+            />
+          }
+        />
+        <Route
+          path="/rooms"
+          element={
+            <RoomsPage
+              rooms={s.rooms}
+              lots={s.lots}
+              cropProfiles={s.cropProfiles}
+              selectedRoomId={s.selectedRoomId}
+              onSelectRoom={s.setSelectedRoomId}
+              readingsRange={s.readingsRange}
+              onRangeChange={s.setReadingsRange}
+              onOpenLot={openLot}
+              offline={s.offline}
+              onCreateLot={s.createLot}
+              footer={footer}
+            />
+          }
+        />
+        <Route
+          path="/rooms/:roomId"
+          element={
+            <RoomDetailPage
+              rooms={s.rooms}
+              lots={s.lots}
+              readingsRange={s.readingsRange}
+              onRangeChange={s.setReadingsRange}
+              onSelectRoom={s.setSelectedRoomId}
+              onBack={() => navigate("/rooms")}
+              onOpenLot={openLot}
+            />
+          }
+        />
+        <Route
+          path="/queue"
+          element={
+            <QueuePage
+              queue={s.queue}
+              heldLots={s.heldLots}
+              transitH={s.transitH}
+              onTransitChange={s.setTransitH}
+              role={s.role}
+              offline={s.offline}
+              onProposeOrder={s.proposeOrder}
+              onOpenLot={openLot}
+              onOrderProposed={() => navigate("/orders")}
+            />
+          }
+        />
+        <Route
+          path="/lots/:lotId"
+          element={
+            <LotDetailPage
+              lots={s.lots}
+              role={s.role}
+              offline={s.offline}
+              onHold={s.holdLot}
+              onRelease={s.releaseLot}
+              onWriteOff={s.writeOffLot}
+              onBack={() => navigate("/queue")}
+            />
+          }
+        />
+        <Route
+          path="/orders"
+          element={
+            <CertificatePage
+              orders={s.orders}
+              certificates={s.certificates}
+              role={s.role}
+              offline={s.offline}
+              onApproveOrder={s.approveOrder}
+              onRejectOrder={s.rejectOrder}
+              onConfirmReceipt={s.confirmReceipt}
+            />
+          }
+        />
+        <Route path="/certificate" element={<Navigate to="/orders" replace />} />
+      </Route>
 
-        {loading ? (
-          <Spinner label="Connecting to SmartStock Agro backend..." />
-        ) : (
-          <>
-            {activeTab === "rooms" && (
-              <RoomsPage
-                rooms={rooms}
-                onCommand={handleCommand}
-                onExcursion={handleExcursion}
-                onReset={handleReset}
-                onGoToDispatch={() => setActiveTab("dispatch")}
-              />
-            )}
-            {activeTab === "dispatch" && (
-              <DispatchPage queue={queue} onDispatchLot={handleDispatchLot} />
-            )}
-            {activeTab === "intake" && (
-              <IntakePage
-                rooms={rooms}
-                onCreateLot={handleCreateLot}
-                onCreated={() => setActiveTab("dispatch")}
-              />
-            )}
-            {activeTab === "benchmark" && <BenchmarkPage benchmark={benchmark} />}
-          </>
-        )}
-      </main>
-    </div>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
