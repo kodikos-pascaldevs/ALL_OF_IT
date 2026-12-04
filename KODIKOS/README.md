@@ -15,6 +15,8 @@ cd KODIKOS
 
 Open **http://127.0.0.1:5173**. The app uses a built-in Python simulator, so it needs **no network, no broker and no hardware**.
 
+Screens: **Dashboard** (shelf-life countdown + value at risk), **Rooms** (live telemetry, history, alerts), **Queue** (FEFO ranking, propose dispatch), **Lot detail** (Q10 breakdown, timeline), **Orders & Verify** (propose → named approval → loading record).
+
 | Command | What it does |
 |---|---|
 | `./scripts/dev.sh start` | install deps on first run, start backend + frontend |

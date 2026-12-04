@@ -1,1 +1,53 @@
 @import "tailwindcss";
+@plugin "daisyui";
+
+@plugin "daisyui/theme" {
+  name: "icehold";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f3f6fa;
+  --color-base-300: #e2e8f0;
+  --color-base-content: #0f2942;
+  --color-primary: #0284c7;
+  --color-primary-content: #ffffff;
+  --color-secondary: #0f2942;
+  --color-secondary-content: #ffffff;
+  --color-accent: #0284c7;
+  --color-accent-content: #ffffff;
+  --color-neutral: #0f2942;
+  --color-neutral-content: #ffffff;
+  --color-info: #0284c7;
+  --color-info-content: #ffffff;
+  --color-success: #0284c7;
+  --color-success-content: #ffffff;
+  --color-warning: #0f2942;
+  --color-warning-content: #ffffff;
+  --color-error: #0f2942;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+}
+
+body {
+  font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  background-color: #f3f6fa;
+  color: #0f2942;
+  font-size: 16px;
+}
+
+h1, h2, h3, .font-display {
+  font-family: "Plus Jakarta Sans", "IBM Plex Sans", sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background-color: #0284c7;
+  color: #ffffff;
+}
+

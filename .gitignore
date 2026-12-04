@@ -43,3 +43,6 @@ Thumbs.db
 .idea/
 *.db-wal
 *.db-shm
+
+# Local editor/tool config, never shared
+.impeccable/

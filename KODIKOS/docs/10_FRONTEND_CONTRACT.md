@@ -374,4 +374,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-34/36 | Dispatch orders: propose (`PENDING`, moves no lot) then named approve/reject; expired, held and stale lots refused; direct `/lots/{id}/dispatch` removed. |
 | 2026-12-04 | TASK-08 | `GET /rooms` adds derived `lot_count`; each room card shows "N lots in storage · used / capacity m³". |
 | 2026-12-04 | TASK-08b | `GET /rooms/{id}/lots` lists the lots physically in a room (FEFO); each room card gains a "Show lots (N)" toggle. |
+| 2026-12-04 | — | Frontend replaced with the `feat/frontend` dashboard (Today/Rooms/Queue/Lot/Orders). Dispatch now goes through the real `/api/orders` propose → named-approve flow instead of the removed direct `/lots/{id}/dispatch`. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |
