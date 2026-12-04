@@ -1,14 +1,16 @@
 import asyncio
+import logging
 import random
 import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from config import ConfigError, Settings, get_settings
 from fefo_engine import (
     CROP_PROFILES,
     build_new_lot,
@@ -25,6 +27,17 @@ from mqtt_bridge import MqttBridge
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.append(str(ROOT_DIR / "simulation"))
 from fefo_vs_fifo_sim import generate_synthetic_lots, run_strategy  # noqa: E402
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+logger = logging.getLogger("smartstock")
+
+try:
+    settings: Settings = get_settings()
+except ConfigError as exc:
+    # Fail fast and loudly: a misconfigured deployment must not serve partial data.
+    raise SystemExit(f"SmartStock configuration error: {exc}") from None
+
+logger.info("Starting with configuration: %s", settings.describe())
 
 rooms: Dict[str, RoomState] = create_initial_rooms()
 lots: List[LotRecord] = create_initial_lots()
@@ -80,21 +93,40 @@ def handle_wokwi_telemetry(payload: dict) -> None:
     apply_excursion_to_room_lots(room)
 
 
-mqtt_bridge = MqttBridge(on_telemetry=handle_wokwi_telemetry)
+def _build_mqtt_bridge() -> Optional[MqttBridge]:
+    """Create the bridge only when the operator opted in. Default: no socket, no broker."""
+    if not settings.mqtt_enabled:
+        logger.info("Telemetry source is the built-in simulator; no MQTT connection will be opened.")
+        return None
+    if not settings.mqtt_host:
+        return None  # load_settings already rejects this; defensive only.
+    return MqttBridge(
+        host=settings.mqtt_host,
+        port=settings.mqtt_port,
+        topic=settings.mqtt_topic,
+        on_telemetry=handle_wokwi_telemetry,
+        use_tls=settings.mqtt_use_tls,
+        username=settings.mqtt_username,
+        password=settings.mqtt_password,
+    )
+
+
+mqtt_bridge: Optional[MqttBridge] = _build_mqtt_bridge()
 
 
 async def simulator_loop() -> None:
-    """Simulates ROOM-2 and ROOM-3 every 2.5s (and ROOM-1 fallback if Wokwi isn't connected).
+    """Generate sensor readings for every room on a fixed interval.
 
-    Writes sensor readings only. It does not model relays or setpoints, because the
-    product has no equipment-control path.
+    This is the default telemetry source, so the demo needs no network, no broker
+    and no hardware. It writes sensor readings only: no relays, no setpoints.
     """
+    interval = settings.simulator_interval_s
     rng = random.Random(42)
     while True:
-        await asyncio.sleep(2.5)
+        await asyncio.sleep(interval)
         now_ts = time.time()
         for room_id, room in rooms.items():
-            # Skip ROOM-1 if live Wokwi telemetry arrived within last 8 seconds
+            # Skip ROOM-1 when live sensor telemetry has arrived recently.
             if room_id == "ROOM-1" and (now_ts - last_wokwi_seen) < 8.0:
                 continue
 
@@ -113,20 +145,24 @@ async def simulator_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    mqtt_bridge.start()
+    if mqtt_bridge is not None:
+        mqtt_bridge.start()
     task = asyncio.create_task(simulator_loop())
     try:
         yield
     finally:
         task.cancel()
-        mqtt_bridge.stop()
+        if mqtt_bridge is not None:
+            mqtt_bridge.stop()
 
 
 app = FastAPI(title="SmartStock Agro API", version="1.0.0", lifespan=lifespan)
 
+# Explicit allow-list, never "*". A wildcard origin with credentials is rejected by
+# browsers anyway and would let any site drive the API.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=list(settings.cors_origins),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -137,7 +173,8 @@ app.add_middleware(
 def health():
     return {
         "status": "ok",
-        "mqtt_connected": mqtt_bridge.connected,
+        "telemetry_source": settings.telemetry_source,
+        "mqtt_connected": mqtt_bridge.connected if mqtt_bridge is not None else False,
         "wokwi_live": (time.time() - last_wokwi_seen) < 8.0,
     }
 

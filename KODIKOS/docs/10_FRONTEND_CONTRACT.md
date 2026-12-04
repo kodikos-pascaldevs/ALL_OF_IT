@@ -56,6 +56,19 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-04 — simulator is the default, broker is opt-in and private
+**Status: API READY · UI READY (no visual change needed)**
+
+| | |
+|---|---|
+| **Inputs** | `—` No new UI input. These are **operator** settings, not screen settings: `SMARTSTOCK_TELEMETRY_SOURCE`, `SMARTSTOCK_MQTT_HOST`, `SMARTSTOCK_MQTT_PORT`, `SMARTSTOCK_MQTT_USE_TLS`, `SMARTSTOCK_SIMULATOR_INTERVAL_S`, `SMARTSTOCK_CORS_ORIGINS`. |
+| **Outputs** | The data-source badge tells the truth. With defaults the badge reads **"Simulator Mode"** and the app works with no network and no broker. The badge reads "Wokwi ESP32 Live" **only** when real readings have arrived within 8 s. `GET /api/health` now also returns `telemetry_source`, so a screen can label data as *Simulator* / *Live sensors* / *Offline dataset* without guessing. |
+| **API** | `GET /api/health` → `{status, telemetry_source, mqtt_connected, wokwi_live}`. `mqtt_connected` is always `false` unless the operator opted into a broker. |
+| **User-visible change** | None required on screen. The important change is invisible and honest: the demo never connects to a public broker, so no outsider can inject readings during judging. |
+| **Done check** | Boot with defaults and no network → app serves, badge says "Simulator Mode", zero outbound sockets. Setting `SOURCE=mqtt` without a private host is refused at startup. |
+
+---
+
 ### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
 **Status: PLANNED**
 
@@ -202,4 +215,5 @@ One row per input, so validation is not invented twice.
 | Date | Task | Change |
 |---|---|---|
 | 2026-12-04 | TASK-03 | Control path removed. Rooms screen is read-only; relay fields gone from API. |
+| 2026-12-04 | TASK-04 | Simulator is the default source. MQTT is opt-in and private; `/api/health` adds `telemetry_source`. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

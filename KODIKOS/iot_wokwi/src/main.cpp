@@ -15,7 +15,14 @@
 // --- WiFi & MQTT Settings ---
 const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASS = "";
-const char* MQTT_BROKER = "broker.hivemq.com";
+
+// OPTIONAL DEV FIXTURE - NOT PART OF THE LIVE DEMO.
+// Set this to your own private broker (LAN IP or .local hostname). It is
+// deliberately not a public broker: publishing cold-chain data to a broker that
+// anyone can subscribe to would let an outsider read or inject readings.
+// If you leave the placeholder, the node simply fails to connect. That is the
+// safe default, because the demo uses the Python simulator instead.
+const char* MQTT_HOST = "127.0.0.1";
 const int MQTT_PORT = 1883;
 
 // Publish-only. There is no command topic to subscribe to.
@@ -57,7 +64,7 @@ void setup() {
   dht.begin();
   connectWiFi();
 
-  mqtt.setServer(MQTT_BROKER, MQTT_PORT);
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
 }
 
 void loop() {
