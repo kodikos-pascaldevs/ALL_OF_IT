@@ -1,0 +1,297 @@
+{
+  "dataset_name": "SmartStock P0 Seed",
+  "seed": 42,
+  "clock_iso": "2026-12-04T11:15:00Z",
+  "crop_profiles": [
+    {
+      "key": "Citrus / Clementine",
+      "name": "Citrus / Clementine",
+      "t_min": 2.0,
+      "t_max": 6.0,
+      "rh_min": 85,
+      "rh_max": 92,
+      "base_days": 21.0,
+      "q10": 2.1,
+      "kg_per_m3": 420,
+      "chilling_sensitive": false,
+      "source_note": "FAO 2023 cold-chain estimate"
+    },
+    {
+      "key": "Tomatoes / Greenhouse",
+      "name": "Tomatoes / Greenhouse",
+      "t_min": 10.0,
+      "t_max": 13.0,
+      "rh_min": 85,
+      "rh_max": 90,
+      "base_days": 14.0,
+      "q10": 2.4,
+      "kg_per_m3": 380,
+      "chilling_sensitive": true,
+      "source_note": "estimate — chilling below 10 C"
+    },
+    {
+      "key": "Potatoes / Ware",
+      "name": "Potatoes / Ware",
+      "t_min": 4.0,
+      "t_max": 7.0,
+      "rh_min": 88,
+      "rh_max": 95,
+      "base_days": 30.0,
+      "q10": 1.9,
+      "kg_per_m3": 500,
+      "chilling_sensitive": false,
+      "source_note": "MADR / FAO storage estimate"
+    }
+  ],
+  "rooms": [
+    {
+      "id": "ROOM-1",
+      "name": "Room 1",
+      "capacity_m3": 120,
+      "crop_group": "Citrus / Clementine",
+      "status": "LIVE",
+      "expected_interval_s": 15,
+      "last_reading_ts": "2026-12-04T11:14:56Z",
+      "temp_c": 4.5,
+      "rh": 88,
+      "readings_24h": [
+        { "ts": "04:00", "temp_c": 4.3, "rh": 88 },
+        { "ts": "06:00", "temp_c": 4.4, "rh": 88 },
+        { "ts": "08:00", "temp_c": 4.6, "rh": 87 },
+        { "ts": "10:00", "temp_c": 4.5, "rh": 88 },
+        { "ts": "11:00", "temp_c": 4.5, "rh": 88 }
+      ],
+      "excursions": []
+    },
+    {
+      "id": "ROOM-2",
+      "name": "Room 2",
+      "capacity_m3": 90,
+      "crop_group": "Tomatoes / Greenhouse",
+      "status": "STALE",
+      "expected_interval_s": 15,
+      "last_reading_ts": "2026-12-04T11:14:00Z",
+      "temp_c": 18.4,
+      "rh": 86,
+      "readings_24h": [
+        { "ts": "04:00", "temp_c": 11.8, "rh": 87 },
+        { "ts": "06:00", "temp_c": 12.1, "rh": 86 },
+        { "ts": "08:00", "temp_c": 15.6, "rh": 86 },
+        { "ts": "10:00", "temp_c": 18.4, "rh": 86 },
+        { "ts": "11:00", "temp_c": 18.4, "rh": 86 }
+      ],
+      "excursions": [
+        {
+          "id": "EXC-01",
+          "room_id": "ROOM-2",
+          "crop_key": "Tomatoes / Greenhouse",
+          "started_at": "2026-12-04T09:40:00Z",
+          "ended_at": null,
+          "peak_temp_c": 18.4,
+          "duration_min": 95,
+          "status": "OPEN"
+        }
+      ]
+    },
+    {
+      "id": "ROOM-3",
+      "name": "Room 3",
+      "capacity_m3": 150,
+      "crop_group": "Potatoes / Ware",
+      "status": "LIVE",
+      "expected_interval_s": 15,
+      "last_reading_ts": "2026-12-04T11:14:57Z",
+      "temp_c": 6.2,
+      "rh": 91,
+      "readings_24h": [
+        { "ts": "04:00", "temp_c": 5.9, "rh": 91 },
+        { "ts": "06:00", "temp_c": 6.0, "rh": 91 },
+        { "ts": "08:00", "temp_c": 6.1, "rh": 90 },
+        { "ts": "10:00", "temp_c": 6.2, "rh": 91 },
+        { "ts": "11:00", "temp_c": 6.2, "rh": 91 }
+      ],
+      "excursions": []
+    }
+  ],
+  "lots": [
+    {
+      "id": "LOT-103",
+      "crop_key": "Tomatoes / Greenhouse",
+      "room_id": "ROOM-2",
+      "supplier_code": "S-014",
+      "quantity_kg": 2400,
+      "volume_m3": 6.3,
+      "value_dzd": 280000,
+      "harvest_date": "2026-11-28",
+      "delay_hours": 6,
+      "intake_score": 0.86,
+      "grade": "B",
+      "elapsed_days": 6.0,
+      "temp_loss_days": 5.2,
+      "state": "IN_STORAGE",
+      "slot_indices": [0, 1, 2, 3],
+      "events": [
+        { "id": 1, "ts": "2026-11-28T08:10:00Z", "type": "LOT_RECEIVED", "actor": "clerk@site", "hash": "a1b2c3d4" },
+        { "id": 2, "ts": "2026-12-04T09:40:00Z", "type": "EXCURSION_STARTED", "actor": "system", "hash": "e5f6a7b8" },
+        { "id": 3, "ts": "2026-12-04T11:02:00Z", "type": "DISPATCH_PROPOSED", "actor": "clerk@site", "hash": "c9d0e1f2" }
+      ]
+    },
+    {
+      "id": "LOT-101",
+      "crop_key": "Citrus / Clementine",
+      "room_id": "ROOM-1",
+      "supplier_code": "S-008",
+      "quantity_kg": 4200,
+      "volume_m3": 10.0,
+      "value_dzd": 350000,
+      "harvest_date": "2026-11-18",
+      "delay_hours": 4,
+      "intake_score": 0.90,
+      "grade": "A",
+      "elapsed_days": 15.6,
+      "temp_loss_days": 0.4,
+      "state": "IN_STORAGE",
+      "slot_indices": [0, 1, 2, 3, 4, 5],
+      "events": [
+        { "id": 4, "ts": "2026-11-18T09:00:00Z", "type": "LOT_RECEIVED", "actor": "clerk@site", "hash": "11223344" }
+      ]
+    },
+    {
+      "id": "LOT-104",
+      "crop_key": "Citrus / Clementine",
+      "room_id": "ROOM-1",
+      "supplier_code": "S-011",
+      "quantity_kg": 3360,
+      "volume_m3": 8.0,
+      "value_dzd": 308000,
+      "harvest_date": "2026-11-22",
+      "delay_hours": 3,
+      "intake_score": 0.94,
+      "grade": "A",
+      "elapsed_days": 13.5,
+      "temp_loss_days": 0.3,
+      "state": "IN_STORAGE",
+      "slot_indices": [6, 7, 8, 9],
+      "events": [
+        { "id": 5, "ts": "2026-11-22T10:30:00Z", "type": "LOT_RECEIVED", "actor": "clerk@site", "hash": "55667788" }
+      ]
+    },
+    {
+      "id": "LOT-102",
+      "crop_key": "Tomatoes / Greenhouse",
+      "room_id": "ROOM-2",
+      "supplier_code": "S-003",
+      "quantity_kg": 1520,
+      "volume_m3": 4.0,
+      "value_dzd": 165000,
+      "harvest_date": "2026-11-19",
+      "delay_hours": 8,
+      "intake_score": 0.75,
+      "grade": "C",
+      "elapsed_days": 11.0,
+      "temp_loss_days": 3.5,
+      "state": "IN_STORAGE",
+      "slot_indices": [4, 5],
+      "events": [
+        { "id": 6, "ts": "2026-11-19T07:20:00Z", "type": "LOT_RECEIVED", "actor": "clerk@site", "hash": "99aabbcc" }
+      ]
+    },
+    {
+      "id": "LOT-107",
+      "crop_key": "Potatoes / Ware",
+      "room_id": "ROOM-3",
+      "supplier_code": "S-021",
+      "quantity_kg": 5000,
+      "volume_m3": 10.0,
+      "value_dzd": 190000,
+      "harvest_date": "2026-11-15",
+      "delay_hours": 2,
+      "intake_score": 0.95,
+      "grade": "A",
+      "elapsed_days": 19.0,
+      "temp_loss_days": 0.2,
+      "state": "IN_STORAGE",
+      "slot_indices": [0, 1, 2, 3, 4],
+      "events": [
+        { "id": 7, "ts": "2026-11-15T14:00:00Z", "type": "LOT_RECEIVED", "actor": "clerk@site", "hash": "ddeeff00" }
+      ]
+    },
+    {
+      "id": "LOT-105",
+      "crop_key": "Citrus / Clementine",
+      "room_id": "ROOM-1",
+      "supplier_code": "S-009",
+      "quantity_kg": 2100,
+      "volume_m3": 5.0,
+      "value_dzd": 195000,
+      "harvest_date": "2026-11-24",
+      "delay_hours": 2,
+      "intake_score": 0.90,
+      "grade": "A",
+      "elapsed_days": 10.0,
+      "temp_loss_days": 0.2,
+      "state": "HELD",
+      "slot_indices": [10, 11],
+      "events": [
+        { "id": 8, "ts": "2026-11-24T09:15:00Z", "type": "LOT_RECEIVED", "actor": "clerk@site", "hash": "2468ace0" },
+        { "id": 9, "ts": "2026-12-03T16:00:00Z", "type": "HELD", "actor": "supervisor@site", "hash": "13579bdf" }
+      ]
+    }
+  ],
+  "alerts": [
+    {
+      "id": "ALT-01",
+      "room_id": "ROOM-2",
+      "kind": "STALE_SENSOR",
+      "opened_at": "2026-12-04T11:02:00Z",
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "recommended_action": "Inspect room and sensor"
+    },
+    {
+      "id": "ALT-02",
+      "room_id": "ROOM-2",
+      "kind": "EXCURSION",
+      "opened_at": "2026-12-04T09:40:00Z",
+      "acknowledged_by": null,
+      "acknowledged_at": null,
+      "recommended_action": "Inspect room and check produce"
+    }
+  ],
+  "orders": [
+    {
+      "id": "ORD-0007",
+      "lot_ids": ["LOT-103"],
+      "buyer_code": "B-03",
+      "truck": "T-01",
+      "planned_date": "2026-12-05",
+      "transit_h": 18,
+      "status": "PENDING",
+      "proposed_by": "clerk@site",
+      "approved_by": null,
+      "approved_at": null,
+      "reason_if_out_of_order": null
+    }
+  ],
+  "certificates": [],
+  "losses": [
+    {
+      "id": "LOSS-01",
+      "lot_id": "LOT-098",
+      "kg": 450,
+      "value_dzd": 54000,
+      "reason": "soft rot after excursion",
+      "ts": "2026-12-02T15:10:00Z"
+    }
+  ],
+  "benchmark": {
+    "seed": 42,
+    "scenario": "A",
+    "holdout_pair_accuracy": { "fifo": 0.61, "static_fefo": 0.84, "dynamic_fefo": 0.92 },
+    "rows": [
+      { "policy": "FIFO", "mean_loss_pct": 14.6, "ci_95": "± 1.8%", "win_tie_lose": "6 / 3 / 41" },
+      { "policy": "Static FEFO", "mean_loss_pct": 9.2, "ci_95": "± 1.3%", "win_tie_lose": "baseline" },
+      { "policy": "Dynamic FEFO", "mean_loss_pct": 6.4, "ci_95": "± 1.1%", "win_tie_lose": "31 / 10 / 9" }
+    ]
+  }
+}

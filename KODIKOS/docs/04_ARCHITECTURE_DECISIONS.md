@@ -3,6 +3,7 @@
 **Status:** design baseline, Friday 4 December 2026
 **Source of truth:** `docs/SPECIFICATION.md` §7–§12
 **Scope:** single cold-store or packhouse site, one recurring workflow: intake → storage → dispatch proposal → named approval → loading record → receipt.
+**Implementation detail:** `08_P0_SYSTEM_DESIGN.md` maps the 13 P0-A features to components, tables, APIs, flows and acceptance checks.
 
 ---
 

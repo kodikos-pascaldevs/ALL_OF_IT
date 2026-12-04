@@ -3,6 +3,8 @@
 **Plan date:** Friday 4 December 2026
 **Deadline:** Saturday 5 December 2026, 08:00 — feature freeze 01:00, submit 07:00.
 **Rule:** implement only the task the user names (`IMPLEMENT TASK-XX`). One task, its test, run, report, stop.
+**Frontend rule:** after any backend task that changes an API shape, update `10_FRONTEND_CONTRACT.md` in the same commit — inputs, outputs, status.
+**P0-A first slice:** the 13 features approved as first priority are designed in `08_P0_SYSTEM_DESIGN.md`; they map to T06–T22, T27–T37, T47–T50, T57. Build those before P1/P2.
 **Source:** `docs/SPECIFICATION.md` §5 (FR-01…FR-37), §6 (NFR-01…NFR-19), §13 (T01…T18), §14 (build plan).
 
 ---
