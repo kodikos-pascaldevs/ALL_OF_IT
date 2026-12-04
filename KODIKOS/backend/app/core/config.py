@@ -18,6 +18,14 @@ Environment variables (all optional unless noted):
     SMARTSTOCK_CORS_ORIGINS       comma separated allow-list (default: local dev)
     SMARTSTOCK_DATABASE_URL       SQLAlchemy URL (default: sqlite file in backend/)
     SMARTSTOCK_TELEMETRY_KEY      shared key for POST /api/telemetry (default: unset)
+    SMARTSTOCK_AUTH_PROVIDER      hosted auth provider: supabase | oidc (default: supabase)
+    SMARTSTOCK_AUTH_JWT_SECRET    HMAC secret for verifying hosted JWTs (optional)
+    SMARTSTOCK_AUTH_ISSUER        expected JWT issuer URL (optional)
+    SMARTSTOCK_AUTH_AUDIENCE      expected JWT audience (default: authenticated)
+    SMARTSTOCK_SUPABASE_URL       Supabase project URL for hosted auth/invites (optional)
+    SMARTSTOCK_SUPABASE_ANON_KEY  Supabase anon key for /auth/v1/user checks (optional)
+    SMARTSTOCK_SUPABASE_SERVICE_ROLE_KEY  Supabase service role key for invites (optional)
+    SMARTSTOCK_BOOTSTRAP_ADMIN_EMAIL      email auto-bound as initial facility admin (optional)
 
 A telemetry key is unset by default, and that means telemetry *writes* are refused
 rather than accepted: an open ingest endpoint lets anyone forge a cold-chain
@@ -129,6 +137,14 @@ class Settings:
     mqtt_password: str
     database_url: str
     telemetry_key: str
+    auth_provider: str = "supabase"
+    auth_jwt_secret: str = ""
+    auth_issuer: str = ""
+    auth_audience: str = "authenticated"
+    supabase_url: str = ""
+    supabase_anon_key: str = ""
+    supabase_service_role_key: str = ""
+    bootstrap_admin_email: str = ""
 
     @property
     def mqtt_enabled(self) -> bool:
@@ -139,6 +155,11 @@ class Settings:
     def telemetry_writes_enabled(self) -> bool:
         """Machine writes need a configured key; without one the endpoint refuses."""
         return bool(self.telemetry_key)
+
+    @property
+    def auth_configured(self) -> bool:
+        """True when hosted JWT verification or Supabase token lookup is configured."""
+        return bool(self.auth_jwt_secret or (self.supabase_url and self.supabase_anon_key))
 
     def describe(self) -> dict:
         """Safe-to-log summary. Never includes a password or the telemetry key."""
@@ -195,6 +216,15 @@ def _telemetry_key() -> str:
     return key
 
 
+def _auth_jwt_secret() -> str:
+    secret = _text("SMARTSTOCK_AUTH_JWT_SECRET")
+    if secret and len(secret) < MIN_TELEMETRY_KEY_LENGTH:
+        raise ConfigError(
+            f"SMARTSTOCK_AUTH_JWT_SECRET must be at least {MIN_TELEMETRY_KEY_LENGTH} characters."
+        )
+    return secret
+
+
 def load_settings() -> Settings:
     """Read and validate the environment. Raises :class:`ConfigError` if invalid."""
     source = _text("SMARTSTOCK_TELEMETRY_SOURCE", "simulator").lower()
@@ -215,6 +245,12 @@ def load_settings() -> Settings:
             )
         _validate_broker(host, allow_public)
 
+    auth_provider = _text("SMARTSTOCK_AUTH_PROVIDER", "supabase").lower()
+    if auth_provider not in {"supabase", "oidc"}:
+        raise ConfigError(
+            f"SMARTSTOCK_AUTH_PROVIDER must be 'supabase' or 'oidc', got {auth_provider!r}"
+        )
+
     return Settings(
         telemetry_source=source,
         simulator_interval_s=_decimal("SMARTSTOCK_SIMULATOR_INTERVAL_S", DEFAULT_SIMULATOR_INTERVAL_S, 0.5, 3600.0),
@@ -229,6 +265,14 @@ def load_settings() -> Settings:
             _text("SMARTSTOCK_DATABASE_URL", DEFAULT_DATABASE_URL)
         ),
         telemetry_key=_telemetry_key(),
+        auth_provider=auth_provider,
+        auth_jwt_secret=_auth_jwt_secret(),
+        auth_issuer=_text("SMARTSTOCK_AUTH_ISSUER").rstrip("/"),
+        auth_audience=_text("SMARTSTOCK_AUTH_AUDIENCE", "authenticated"),
+        supabase_url=_text("SMARTSTOCK_SUPABASE_URL").rstrip("/"),
+        supabase_anon_key=_text("SMARTSTOCK_SUPABASE_ANON_KEY"),
+        supabase_service_role_key=_text("SMARTSTOCK_SUPABASE_SERVICE_ROLE_KEY"),
+        bootstrap_admin_email=_text("SMARTSTOCK_BOOTSTRAP_ADMIN_EMAIL").lower(),
     )
 
 
