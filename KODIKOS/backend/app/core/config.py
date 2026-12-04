@@ -16,6 +16,7 @@ Environment variables (all optional unless noted):
     SMARTSTOCK_MQTT_ALLOW_PUBLIC  true | false              (default: false)
     SMARTSTOCK_SIMULATOR_INTERVAL_S  seconds between samples (default: 5)
     SMARTSTOCK_CORS_ORIGINS       comma separated allow-list (default: local dev)
+    SMARTSTOCK_DATABASE_URL       SQLAlchemy URL (default: sqlite file in backend/)
 
 Configuration errors are raised at startup, never at request time. A misconfigured
 deployment should fail loudly and immediately, not serve half-broken data.
@@ -25,7 +26,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Optional, Tuple
+
+# backend/ directory, so the default database file does not depend on the cwd.
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+DEFAULT_DATABASE_URL = f"sqlite:///{BACKEND_DIR / 'smartstock.db'}"
 
 # Hosts that are open to the entire internet. Publishing or subscribing to these
 # means anyone can inject data. We refuse them unless the operator explicitly
@@ -116,6 +122,7 @@ class Settings:
     mqtt_topic: str
     mqtt_username: str
     mqtt_password: str
+    database_url: str
 
     @property
     def mqtt_enabled(self) -> bool:
@@ -130,7 +137,26 @@ class Settings:
             "mqtt_host": self.mqtt_host if self.mqtt_enabled else None,
             "mqtt_port": self.mqtt_port if self.mqtt_enabled else None,
             "mqtt_use_tls": self.mqtt_use_tls if self.mqtt_enabled else None,
+            "database_url": _redact_database_url(self.database_url),
         }
+
+
+def _redact_database_url(url: str) -> str:
+    """Strip credentials before a URL is logged."""
+    if "@" not in url:
+        return url
+    scheme, _, rest = url.partition("://")
+    _, _, host_part = rest.rpartition("@")
+    return f"{scheme}://***@{host_part}"
+
+
+def _validate_database_url(url: str) -> str:
+    if "://" not in url:
+        raise ConfigError(
+            f"SMARTSTOCK_DATABASE_URL must be a SQLAlchemy URL such as "
+            f"'sqlite:///path/to.db', got {url!r}"
+        )
+    return url
 
 
 def _validate_broker(host: str, allow_public: bool) -> None:
@@ -173,6 +199,9 @@ def load_settings() -> Settings:
         mqtt_topic=_text("SMARTSTOCK_MQTT_TOPIC", "smartstock/telemetry"),
         mqtt_username=_text("SMARTSTOCK_MQTT_USERNAME"),
         mqtt_password=_text("SMARTSTOCK_MQTT_PASSWORD"),
+        database_url=_validate_database_url(
+            _text("SMARTSTOCK_DATABASE_URL", DEFAULT_DATABASE_URL)
+        ),
     )
 
 

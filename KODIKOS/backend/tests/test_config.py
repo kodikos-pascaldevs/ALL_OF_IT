@@ -102,7 +102,26 @@ def test_describe_never_leaks_the_password(monkeypatch):
         "mqtt_host",
         "mqtt_port",
         "mqtt_use_tls",
+        "database_url",
     }
+
+
+def test_describe_never_leaks_database_credentials(monkeypatch):
+    monkeypatch.setenv(
+        "SMARTSTOCK_DATABASE_URL", "postgresql://smartstock:s3cret@db.internal:5432/agro"
+    )
+
+    described = str(load_settings().describe())
+
+    assert "s3cret" not in described
+    assert "db.internal" in described
+
+
+def test_invalid_database_url_is_refused(monkeypatch):
+    monkeypatch.setenv("SMARTSTOCK_DATABASE_URL", "not-a-url")
+
+    with pytest.raises(ConfigError, match="SQLAlchemy URL"):
+        load_settings()
 
 
 def test_cors_is_an_explicit_allow_list(monkeypatch):

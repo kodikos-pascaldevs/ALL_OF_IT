@@ -1,0 +1,109 @@
+"""Lot persistence.
+
+The queue lives here as a query, not as a sorted Python list, so ordering stays
+correct when the table grows.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import List, Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..db.models import LotRow
+from ..schemas.lot import LotRecord
+
+_LOT_NUMBER = re.compile(r"^LOT-(\d+)$")
+
+
+def to_schema(row: LotRow) -> LotRecord:
+    return LotRecord(
+        lot_id=row.lot_id,
+        crop=row.crop,
+        room_id=row.room_id,
+        supplier=row.supplier,
+        weight_kg=row.weight_kg,
+        value_dzd=row.value_dzd,
+        intake_quality_score=row.intake_quality_score,
+        pre_arrival_delay_hours=row.pre_arrival_delay_hours,
+        days_in_storage=row.days_in_storage,
+        excursion_penalty_days=row.excursion_penalty_days,
+        safe_days_remaining=row.safe_days_remaining,
+        urgency=row.urgency,
+        status=row.status,
+        dispatched_at=row.dispatched_at,
+    )
+
+
+def list_lots(session: Session) -> List[LotRow]:
+    return list(session.scalars(select(LotRow).order_by(LotRow.lot_id)))
+
+
+def list_in_storage(session: Session) -> List[LotRow]:
+    """FEFO order: soonest to expire first, then highest value, then lot id."""
+    statement = (
+        select(LotRow)
+        .where(LotRow.status == "IN_STORAGE")
+        .order_by(
+            LotRow.safe_days_remaining.asc(),
+            LotRow.value_dzd.desc(),
+            LotRow.lot_id.asc(),
+        )
+    )
+    return list(session.scalars(statement))
+
+
+def list_by_room(session: Session, room_id: str, status: str = "IN_STORAGE") -> List[LotRow]:
+    statement = select(LotRow).where(LotRow.room_id == room_id, LotRow.status == status)
+    return list(session.scalars(statement))
+
+
+def get_lot(session: Session, lot_id: str) -> Optional[LotRow]:
+    return session.get(LotRow, lot_id)
+
+
+def add_lot(session: Session, lot: LotRecord) -> LotRow:
+    row = LotRow(
+        lot_id=lot.lot_id,
+        crop=lot.crop,
+        room_id=lot.room_id,
+        supplier=lot.supplier,
+        weight_kg=lot.weight_kg,
+        value_dzd=lot.value_dzd,
+        intake_quality_score=lot.intake_quality_score,
+        pre_arrival_delay_hours=lot.pre_arrival_delay_hours,
+        days_in_storage=lot.days_in_storage,
+        excursion_penalty_days=lot.excursion_penalty_days,
+        safe_days_remaining=lot.safe_days_remaining,
+        urgency=lot.urgency,
+        status=lot.status,
+        dispatched_at=lot.dispatched_at,
+    )
+    session.add(row)
+    return row
+
+
+def next_lot_number(session: Session) -> int:
+    """Highest numeric suffix in use, plus one.
+
+    Derived from the table rather than a module-level counter, so IDs stay unique
+    even after a restart or a second writer.
+    """
+    highest = 0
+    for (lot_id,) in session.execute(select(LotRow.lot_id)):
+        match = _LOT_NUMBER.match(lot_id or "")
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return highest + 1
+
+
+def mark_dispatched(session: Session, row: LotRow, dispatched_at: str) -> LotRow:
+    row.status = "DISPATCHED"
+    row.dispatched_at = dispatched_at
+    return row
+
+
+def count_lots(session: Session) -> int:
+    return session.scalar(select(func.count()).select_from(LotRow)) or 0

@@ -41,3 +41,5 @@ htmlcov/
 Thumbs.db
 .vscode/
 .idea/
+*.db-wal
+*.db-shm

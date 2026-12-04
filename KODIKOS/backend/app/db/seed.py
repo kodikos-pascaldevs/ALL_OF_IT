@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from typing import Dict, List
 
+from sqlalchemy.orm import Session
+
 from ..domain.clock import utc_now_iso
 from ..domain.crops import get_profile
 from ..domain.shelf_life import classify_urgency, compute_safe_days
+from ..repositories import lot_repo, room_repo, setting_repo
 from ..schemas.lot import LotRecord
 from ..schemas.room import RoomState
 
@@ -69,3 +72,23 @@ def create_initial_lots() -> List[LotRecord]:
             )
         )
     return lots
+
+
+def seed_if_empty(session: Session) -> bool:
+    """Populate an empty database with the demo dataset. Idempotent.
+
+    Returns True when seeding actually happened. Never overwrites existing data,
+    so a restart cannot destroy a lot the operator just created.
+    """
+    if room_repo.count_rooms(session) > 0:
+        return False
+
+    for room in create_initial_rooms().values():
+        room_repo.add_room(session, room)
+    for lot in create_initial_lots():
+        lot_repo.add_lot(session, lot)
+
+    setting_repo.put(session, setting_repo.KEY_SCHEMA_VERSION, setting_repo.SCHEMA_VERSION)
+    setting_repo.put(session, setting_repo.KEY_DEMO_SEED, str(DEMO_SEED))
+    session.flush()
+    return True

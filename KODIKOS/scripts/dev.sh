@@ -26,9 +26,17 @@ start() {
 
   if is_running "$backend_pid_file"; then
     echo "backend already running (pid $(cat "$backend_pid_file"))"
+  elif ss -ltn 2>/dev/null | grep -q ":$BACKEND_PORT "; then
+    echo "ERROR: something else is already listening on port $BACKEND_PORT. Stop it first." >&2
+    return 1
   else
-    ( cd "$ROOT/backend" && nohup .venv/bin/uvicorn main:app \
-        --host 127.0.0.1 --port "$BACKEND_PORT" > "$backend_log" 2>&1 & echo $! > "$backend_pid_file" )
+    # `exec setsid` replaces the subshell, so the pid we record is the server's own
+    # and setsid puts it in a fresh process group. Without this, the recorded pid
+    # belongs to the caller's group and `stop` would kill the shell that ran it.
+    ( cd "$ROOT/backend" && exec setsid .venv/bin/uvicorn main:app \
+        --host 127.0.0.1 --port "$BACKEND_PORT" ) \
+        > "$backend_log" 2>&1 < /dev/null &
+    echo $! > "$backend_pid_file"
     echo "backend  → http://127.0.0.1:$BACKEND_PORT  (log: $backend_log)"
   fi
 
@@ -39,9 +47,14 @@ start() {
 
   if is_running "$frontend_pid_file"; then
     echo "frontend already running (pid $(cat "$frontend_pid_file"))"
+  elif ss -ltn 2>/dev/null | grep -q ":$FRONTEND_PORT "; then
+    echo "ERROR: something else is already listening on port $FRONTEND_PORT. Stop it first." >&2
+    return 1
   else
-    ( cd "$ROOT/frontend" && nohup npm run dev -- --host 127.0.0.1 \
-        --port "$FRONTEND_PORT" > "$frontend_log" 2>&1 & echo $! > "$frontend_pid_file" )
+    ( cd "$ROOT/frontend" && exec setsid npm run dev -- --host 127.0.0.1 \
+        --port "$FRONTEND_PORT" ) \
+        > "$frontend_log" 2>&1 < /dev/null &
+    echo $! > "$frontend_pid_file"
     echo "frontend → http://127.0.0.1:$FRONTEND_PORT  (log: $frontend_log)"
   fi
 
@@ -58,11 +71,19 @@ start() {
 }
 
 stop() {
+  own_pgid="$(ps -o pgid= -p $$ | tr -d ' ')"
   for name in frontend backend; do
     pid_file="$RUN_DIR/$name.pid"
     if is_running "$pid_file"; then
-      # Kill the process group so npm/vite children go too.
-      kill -- "-$(ps -o pgid= -p "$(cat "$pid_file")" | tr -d ' ')" 2>/dev/null || kill "$(cat "$pid_file")" 2>/dev/null || true
+      pid="$(cat "$pid_file")"
+      pgid="$(ps -o pgid= -p "$pid" | tr -d ' ')"
+      # Never kill our own process group: a pid file pointing into it means the
+      # launcher did not detach, and `kill -- -pgid` would kill this script too.
+      if [ -n "$pgid" ] && [ "$pgid" != "$own_pgid" ]; then
+        kill -- "-$pgid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+      else
+        kill "$pid" 2>/dev/null || true
+      fi
       echo "stopped $name"
     fi
     rm -f "$pid_file"
