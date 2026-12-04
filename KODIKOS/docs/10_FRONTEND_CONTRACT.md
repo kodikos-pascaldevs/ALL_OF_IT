@@ -82,8 +82,21 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-08 — three rooms with m³ capacity and derived occupancy
+**Status: API READY · UI PENDING**
+
+| | |
+|---|---|
+| **Inputs** | No new input fields. On intake the operator already picks `room_id` and `weight_kg`; the UI should now show the room's free space next to that choice, and should surface the refusal message instead of a generic error. |
+| **Outputs** | Three rooms, one per crop (citrus / tomatoes / potatoes). Every room object gains `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`. Occupancy is computed from the lots physically in the room, so it rises on intake and falls on dispatch. Every lot gains `volume_m3`, derived from weight ÷ the crop's bulk density (`kg_per_m3`), so heavy potatoes take less space per kg than tomatoes. Intake that does not fit is refused with **409** and a readable reason: *"Not enough space in ROOM-2: the lot needs 375.0 m³, only 50.42 m³ of 80.0 m³ is free."* |
+| **API** | `GET /api/rooms` → adds `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`. `POST /api/lots` → may return **409** with `{detail}`. `GET /api/lots`, `GET /api/dispatch-queue` → lots add `volume_m3`. |
+| **Screen** | Rooms: a bar per room with used / capacity m³ and %. Intake: free space for the selected room, and the 409 reason in the form. Today: "space left" KPI. |
+| **Done check** | Verified live: ROOM-2 went 24.58 → 29.58 m³ when 1200 kg of tomatoes (5.0 m³) was added; 90 t was refused with 409; dispatching a lot freed its volume; occupancy was identical after a restart. |
+
+---
+
 ### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
-**Status: PLANNED**
+**Status: PARTIAL — T06, T07, T08, T11 done. T09 (clock) and T10 (reset) pending.**
 
 | | |
 |---|---|
@@ -230,4 +243,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-03 | Control path removed. Rooms screen is read-only; relay fields gone from API. |
 | 2026-12-04 | TASK-04 | Simulator is the default source. MQTT is opt-in and private; `/api/health` adds `telemetry_source`. |
 | 2026-12-04 | TASK-06 | SQLite persistence. Data survives a restart; `/api/health` adds `database`. |
+| 2026-12-04 | TASK-08 | Three rooms with `capacity_m3`; occupancy derived from lots; over-capacity intake is 409. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

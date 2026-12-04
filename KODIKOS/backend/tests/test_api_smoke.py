@@ -27,7 +27,19 @@ def test_rooms_are_listed_without_equipment_fields(client):
     assert isinstance(rooms, list) and rooms
 
     room = rooms[0]
-    for required in ("room_id", "name", "crop", "temp_c", "humidity_pct", "door_open", "last_updated"):
+    for required in (
+        "room_id",
+        "name",
+        "crop",
+        "temp_c",
+        "humidity_pct",
+        "door_open",
+        "last_updated",
+        "capacity_m3",
+        "used_m3",
+        "available_m3",
+        "occupancy_pct",
+    ):
         assert required in room
     for forbidden in ("cooling_relay", "vent_relay", "manual_override"):
         assert forbidden not in room

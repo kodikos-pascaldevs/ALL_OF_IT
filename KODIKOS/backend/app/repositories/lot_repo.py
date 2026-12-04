@@ -7,7 +7,7 @@ correct when the table grows.
 from __future__ import annotations
 
 import re
-from typing import List, Optional
+from typing import Iterable, List, Optional
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -26,6 +26,7 @@ def to_schema(row: LotRow) -> LotRecord:
         supplier=row.supplier,
         weight_kg=row.weight_kg,
         value_dzd=row.value_dzd,
+        volume_m3=row.volume_m3,
         intake_quality_score=row.intake_quality_score,
         pre_arrival_delay_hours=row.pre_arrival_delay_hours,
         days_in_storage=row.days_in_storage,
@@ -72,6 +73,7 @@ def add_lot(session: Session, lot: LotRecord) -> LotRow:
         supplier=lot.supplier,
         weight_kg=lot.weight_kg,
         value_dzd=lot.value_dzd,
+        volume_m3=lot.volume_m3,
         intake_quality_score=lot.intake_quality_score,
         pre_arrival_delay_hours=lot.pre_arrival_delay_hours,
         days_in_storage=lot.days_in_storage,
@@ -107,3 +109,18 @@ def mark_dispatched(session: Session, row: LotRow, dispatched_at: str) -> LotRow
 
 def count_lots(session: Session) -> int:
     return session.scalar(select(func.count()).select_from(LotRow)) or 0
+
+
+def occupied_volume_m3(
+    session: Session, room_id: str, statuses: Iterable[str] = ("IN_STORAGE", "HELD")
+) -> float:
+    """Total volume of the lots that are physically in a room.
+
+    Summed in SQL: occupancy must stay correct as the table grows, and a Python
+    loop would load every lot of the room to add four numbers.
+    """
+    statement = select(func.coalesce(func.sum(LotRow.volume_m3), 0.0)).where(
+        LotRow.room_id == room_id,
+        LotRow.status.in_(tuple(statuses)),
+    )
+    return float(session.scalar(statement) or 0.0)

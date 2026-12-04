@@ -25,6 +25,19 @@ class RoomState(BaseModel):
     door_open: bool
     excursion_active: bool = False
     last_updated: str
+    capacity_m3: float = Field(gt=0)
+
+
+class RoomView(RoomState):
+    """A room plus its derived occupancy.
+
+    ``used_m3`` and friends are computed from the lots in storage, never stored,
+    so they cannot drift away from the lots they describe.
+    """
+
+    used_m3: float = 0.0
+    available_m3: float = 0.0
+    occupancy_pct: float = 0.0
 
 
 class RoomCreate(BaseModel):
@@ -37,3 +50,4 @@ class RoomCreate(BaseModel):
     target_temp_c: float
     max_humidity_pct: float = Field(ge=0, le=100)
     max_ethylene_ppm: float = Field(ge=0)
+    capacity_m3: float = Field(gt=0)

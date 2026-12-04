@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db.models import RoomRow
-from ..schemas.room import RoomState
+from ..schemas.room import RoomState, RoomView
 
 
 def to_schema(row: RoomRow) -> RoomState:
@@ -30,6 +30,16 @@ def to_schema(row: RoomRow) -> RoomState:
         door_open=row.door_open,
         excursion_active=row.excursion_active,
         last_updated=row.last_updated,
+        capacity_m3=row.capacity_m3,
+    )
+
+
+def to_view(row: RoomRow, used_m3: float, available_m3: float, occupancy_pct: float) -> RoomView:
+    return RoomView(
+        **to_schema(row).model_dump(),
+        used_m3=used_m3,
+        available_m3=available_m3,
+        occupancy_pct=occupancy_pct,
     )
 
 
@@ -56,6 +66,7 @@ def add_room(session: Session, room: RoomState) -> RoomRow:
         door_open=room.door_open,
         excursion_active=room.excursion_active,
         last_updated=room.last_updated,
+        capacity_m3=room.capacity_m3,
     )
     session.add(row)
     return row

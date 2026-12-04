@@ -40,21 +40,14 @@ def test_database(monkeypatch, tmp_path):
     and prove the data survived - that is exactly the restart guarantee.
     """
     from app.core.config import reset_settings_cache
-    from app.db import seed
-    from app.db.session import (
-        get_session_factory,
-        init_db,
-        reset_engine,
-    )
+    from app.db.bootstrap import prepare_database
+    from app.db.session import reset_engine
 
     monkeypatch.setenv("SMARTSTOCK_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
     reset_settings_cache()
     reset_engine()
 
-    init_db()
-    with get_session_factory()() as session:
-        seed.seed_if_empty(session)
-        session.commit()
+    prepare_database()
 
     yield
 

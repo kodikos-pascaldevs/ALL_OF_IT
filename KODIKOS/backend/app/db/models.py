@@ -56,12 +56,15 @@ class RoomRow(Base):
     excursion_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_updated: Mapped[str] = mapped_column(String(40), nullable=False)
 
+    capacity_m3: Mapped[float] = mapped_column(Float, nullable=False)
+
     # A relationship, not just a foreign key, so the unit of work inserts rooms
     # before their lots. Without it SQLAlchemy has no ordering information and the
     # database rejects the lot insert.
     lots: Mapped[List["LotRow"]] = relationship(back_populates="room", passive_deletes=True)
 
     __table_args__ = (
+        CheckConstraint("capacity_m3 > 0", name="ck_room_capacity_positive"),
         CheckConstraint("max_humidity_pct >= 0 AND max_humidity_pct <= 100", name="ck_room_max_rh"),
         CheckConstraint("humidity_pct >= 0 AND humidity_pct <= 100", name="ck_room_rh"),
         CheckConstraint("temp_c >= -30 AND temp_c <= 80", name="ck_room_temp"),
@@ -85,6 +88,8 @@ class LotRow(Base):
 
     weight_kg: Mapped[int] = mapped_column(Integer, nullable=False)
     value_dzd: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Storage volume implied by weight and crop bulk density, fixed at intake.
+    volume_m3: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
 
     intake_quality_score: Mapped[float] = mapped_column(Float, nullable=False)
     pre_arrival_delay_hours: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -101,6 +106,7 @@ class LotRow(Base):
 
     __table_args__ = (
         CheckConstraint("weight_kg > 0", name="ck_lot_weight_positive"),
+        CheckConstraint("volume_m3 >= 0", name="ck_lot_volume_non_negative"),
         CheckConstraint("value_dzd >= 0", name="ck_lot_value_non_negative"),
         CheckConstraint("intake_quality_score >= 0 AND intake_quality_score <= 1", name="ck_lot_quality"),
         CheckConstraint("pre_arrival_delay_hours >= 0 AND pre_arrival_delay_hours <= 72", name="ck_lot_delay"),

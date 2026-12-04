@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import ConfigError, Settings, get_settings
 from app.db import seed
+from app.db.bootstrap import prepare_database
 from app.db.session import check_database, get_db, get_session_factory, init_db
 from app.domain.clock import utc_now_iso
 from app.domain.crops import CROP_PROFILES
@@ -31,7 +32,8 @@ from app.domain.lot_factory import build_new_lot
 from app.domain.shelf_life import classify_urgency, compute_safe_days
 from app.repositories import lot_repo, room_repo
 from app.schemas.lot import LotCreate, LotRecord
-from app.schemas.room import RoomState
+from app.schemas.room import RoomState, RoomView
+from app.services import occupancy as occupancy_service
 from app.telemetry.mqtt_bridge import MqttBridge
 
 # Allow importing the benchmark simulation from ../simulation
@@ -185,15 +187,7 @@ async def simulator_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_db()
-    with get_session_factory()() as session:
-        try:
-            if seed.seed_if_empty(session):
-                session.commit()
-                logger.info("Seeded the demo dataset")
-        except Exception:
-            session.rollback()
-            raise
+    prepare_database()
 
     if mqtt_bridge is not None:
         mqtt_bridge.start()
@@ -233,9 +227,25 @@ def health():
     }
 
 
-@app.get("/api/rooms", response_model=List[RoomState])
+@app.get("/api/rooms", response_model=List[RoomView])
 def get_rooms(db: Session = Depends(get_db)):
-    return [room_repo.to_schema(row) for row in room_repo.list_rooms(db)]
+    """Rooms with capacity and derived occupancy.
+
+    Occupancy is computed from the lots in storage on every read, so it can never
+    disagree with the lots the queue shows.
+    """
+    views: List[RoomView] = []
+    for row in room_repo.list_rooms(db):
+        occupancy = occupancy_service.for_room(db, row.room_id, row.capacity_m3)
+        views.append(
+            room_repo.to_view(
+                row,
+                used_m3=occupancy.used_m3,
+                available_m3=occupancy.available_m3,
+                occupancy_pct=occupancy.occupancy_pct,
+            )
+        )
+    return views
 
 
 @app.post("/api/rooms/{room_id}/excursion", response_model=RoomState)
@@ -283,10 +293,24 @@ def get_all_lots(db: Session = Depends(get_db)):
 
 @app.post("/api/lots", response_model=LotRecord)
 def create_lot(payload: LotCreate, db: Session = Depends(get_db)):
-    if room_repo.get_room(db, payload.room_id) is None:
+    room = room_repo.get_room(db, payload.room_id)
+    if room is None:
         raise HTTPException(status_code=404, detail="Room not found")
 
     lot = build_new_lot(payload, lot_repo.next_lot_number(db))
+
+    # Capacity is a real constraint, not a warning: accepting a lot that does not
+    # fit would make the occupancy the operator trusts a lie.
+    occupancy = occupancy_service.for_room(db, room.room_id, room.capacity_m3)
+    if not occupancy_service.fits(occupancy, lot.volume_m3):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"Not enough space in {room.room_id}: the lot needs {lot.volume_m3} m³, "
+                f"only {occupancy.available_m3} m³ of {occupancy.capacity_m3} m³ is free."
+            ),
+        )
+
     try:
         lot_repo.add_lot(db, lot)
         db.commit()

@@ -17,6 +17,7 @@ outside this module.
 
 from __future__ import annotations
 
+import logging
 from typing import Iterator, Optional
 
 from sqlalchemy import create_engine, event, text
@@ -28,6 +29,8 @@ from ..core.config import get_settings
 
 _engine: Optional[Engine] = None
 _session_factory: Optional[sessionmaker[Session]] = None
+
+logger = logging.getLogger("smartstock.db")
 
 
 def is_sqlite(url: str) -> bool:
@@ -87,15 +90,39 @@ def get_db() -> Iterator[Session]:
 
 
 def init_db(engine: Optional[Engine] = None) -> None:
-    """Create any missing tables.
+    """Create missing tables, and rebuild the demo database if the schema moved.
 
     Deliberately simple: this demo database holds disposable seed data. Before any
     real facility data exists, replace this with versioned migrations (Alembic).
+    Until then, a version bump rebuilds rather than half-applying an ALTER.
     """
     from .base import Base
     from . import models  # noqa: F401  (import registers the tables on Base.metadata)
 
-    Base.metadata.create_all(bind=engine or get_engine())
+    target = engine or get_engine()
+    Base.metadata.create_all(bind=target)
+    _rebuild_if_schema_moved(target)
+
+
+def _rebuild_if_schema_moved(engine: Engine) -> None:
+    from sqlalchemy.orm import Session
+
+    from ..repositories.setting_repo import KEY_SCHEMA_VERSION, SCHEMA_VERSION
+    from .base import Base
+    from .models import SettingRow
+
+    with Session(engine) as session:
+        row = session.get(SettingRow, KEY_SCHEMA_VERSION)
+        stored = row.value if row is not None else None
+
+    if stored is None or stored == SCHEMA_VERSION:
+        return
+
+    logger.warning(
+        "Demo database schema %s -> %s: rebuilding and reseeding", stored, SCHEMA_VERSION
+    )
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
 
 
 def check_database(engine: Optional[Engine] = None) -> bool:
