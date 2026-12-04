@@ -21,3 +21,16 @@ class ClockState(BaseModel):
     real_now: str
     offset_hours: float
     lots_updated: int = 0
+
+
+class ResetRequest(BaseModel):
+    """Typed confirmation: a reset destroys every lot, so it must be deliberate."""
+
+    confirm: str
+
+
+class ResetResult(BaseModel):
+    message: str
+    rooms_created: int
+    lots_created: int
+    clock_offset_hours: float

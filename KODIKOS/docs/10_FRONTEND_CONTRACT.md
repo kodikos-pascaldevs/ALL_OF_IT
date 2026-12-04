@@ -108,8 +108,21 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-10 — demo reset
+**Status: API READY · UI PENDING**
+
+| | |
+|---|---|
+| **Inputs** | **Reset demo** button, guarded by a text field where the operator must type `RESET`. `POST /api/demo/reset {"confirm": "RESET"}`. |
+| **Outputs** | One transaction that deletes the demo data and restores the seed: 3 rooms, 9 lots, clock back to today, occupancy back to the seeded values. Response: `{message, rooms_created, lots_created, clock_offset_hours}`. A wrong confirmation is **400** with the expected word, and nothing is deleted. |
+| **API** | `POST /api/demo/reset`. |
+| **User-visible change** | The demo can be re-run between judge visits without touching files. After reset the screen must reload its data, and the simulated-time banner must disappear (`offset_hours` is 0). |
+| **Done check** | Verified live: with 10 lots and the clock at +71 h, `confirm: "reset"` → 400; `confirm: "RESET"` → 200, 9 seed lots `LOT-101…LOT-109`, clock 0, occupancy back to 30.32 / 24.58 / 17.50 m³. |
+
+---
+
 ### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
-**Status: PARTIAL — T06, T07, T08, T09, T11 done. T10 (demo reset) pending.**
+**Status: COMPLETE for T06–T11. T18 (room aggregate) is complete except the `status` field, which arrives with T15 (stale sensor).**
 
 | | |
 |---|---|
@@ -258,4 +271,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-06 | SQLite persistence. Data survives a restart; `/api/health` adds `database`. |
 | 2026-12-04 | TASK-08 | Three rooms with `capacity_m3`; occupancy derived from lots; over-capacity intake is 409. |
 | 2026-12-04 | TASK-09 | Simulated clock: lots carry `received_at`, 24 h costs one day, offset persists, demo banner required. |
+| 2026-12-04 | TASK-10 | Demo reset: one transaction restores the seed and today's clock; wrong confirmation is refused. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

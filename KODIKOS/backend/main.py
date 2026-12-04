@@ -31,10 +31,11 @@ from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
 from app.domain.shelf_life import classify_urgency, compute_safe_days
 from app.repositories import lot_repo, room_repo
-from app.schemas.demo import ClockAdvance, ClockState
+from app.schemas.demo import ClockAdvance, ClockState, ResetRequest, ResetResult
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
 from app.services import clock as clock_service
+from app.services import demo as demo_service
 from app.services import occupancy as occupancy_service
 from app.telemetry.mqtt_bridge import MqttBridge
 
@@ -374,6 +375,28 @@ def advance_demo_clock(payload: ClockAdvance, db: Session = Depends(get_db)):
     """
     try:
         result = clock_service.advance(db, payload.hours)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return result
+
+
+@app.post("/api/demo/reset", response_model=ResetResult)
+def reset_demo(payload: ResetRequest, db: Session = Depends(get_db)):
+    """DEMO ONLY: restore the seed data and return the clock to today.
+
+    Destructive, so it requires the operator to type the confirmation word. A
+    reset is one transaction: either the whole seed comes back or nothing changes.
+    """
+    if payload.confirm != demo_service.CONFIRMATION:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Type {demo_service.CONFIRMATION} to confirm the demo reset.",
+        )
+
+    try:
+        result = demo_service.reset(db)
         db.commit()
     except Exception:
         db.rollback()
