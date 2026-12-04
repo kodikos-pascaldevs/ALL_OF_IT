@@ -5,60 +5,34 @@
 #include <ArduinoJson.h>
 
 // --- Pin Definitions ---
+// Sensor inputs only. This node has no relay output: SmartStock is decision
+// support, so the firmware must not be able to switch cooling or ventilation.
 #define DHT_PIN 15
 #define DHT_TYPE DHT22
 #define ETHYLENE_POT_PIN 34
 #define DOOR_SWITCH_PIN 4
-#define COOLING_RELAY_PIN 2
-#define VENT_RELAY_PIN 5
 
 // --- WiFi & MQTT Settings ---
 const char* WIFI_SSID = "Wokwi-GUEST";
 const char* WIFI_PASS = "";
-const char* MQTT_BROKER = "broker.hivemq.com";
+
+// OPTIONAL DEV FIXTURE - NOT PART OF THE LIVE DEMO.
+// Set this to your own private broker (LAN IP or .local hostname). It is
+// deliberately not a public broker: publishing cold-chain data to a broker that
+// anyone can subscribe to would let an outsider read or inject readings.
+// If you leave the placeholder, the node simply fails to connect. That is the
+// safe default, because the demo uses the Python simulator instead.
+const char* MQTT_HOST = "127.0.0.1";
 const int MQTT_PORT = 1883;
 
+// Publish-only. There is no command topic to subscribe to.
 const char* TOPIC_TELEMETRY = "smartstock/dz/room1/telemetry";
-const char* TOPIC_CMD = "smartstock/dz/room1/cmd";
 
 WiFiClient espClient;
 PubSubClient mqtt(espClient);
 DHT dht(DHT_PIN, DHT_TYPE);
 
-// --- Control State ---
-float targetTempC = 4.0;
-float maxHumidity = 90.0;
-float maxEthylenePpm = 15.0;
-bool manualOverride = false;
-bool manualCoolingState = false;
-bool manualVentState = false;
-
 unsigned long lastPublishMs = 0;
-
-void handleMqttCommand(char* topic, byte* payload, unsigned int length) {
-  JsonDocument doc;
-  DeserializationError err = deserializeJson(doc, payload, length);
-  if (err) {
-    Serial.println("[MQTT] Invalid JSON command");
-    return;
-  }
-
-  if (doc["target_temp"].is<float>()) {
-    targetTempC = doc["target_temp"];
-  }
-  if (doc["manual_override"].is<bool>()) {
-    manualOverride = doc["manual_override"];
-  }
-  if (doc["cooling"].is<bool>()) {
-    manualCoolingState = doc["cooling"];
-  }
-  if (doc["ventilation"].is<bool>()) {
-    manualVentState = doc["ventilation"];
-  }
-
-  Serial.printf("[CMD] override=%d targetTemp=%.1f cool=%d vent=%d\n",
-                manualOverride, targetTempC, manualCoolingState, manualVentState);
-}
 
 void connectWiFi() {
   Serial.print("Connecting to WiFi");
@@ -76,7 +50,6 @@ void connectMqtt() {
     Serial.print("Connecting to MQTT broker...");
     if (mqtt.connect(clientId.c_str())) {
       Serial.println(" Connected!");
-      mqtt.subscribe(TOPIC_CMD);
     } else {
       Serial.printf(" Failed (rc=%d), retrying in 2s...\n", mqtt.state());
       delay(2000);
@@ -87,14 +60,11 @@ void connectMqtt() {
 void setup() {
   Serial.begin(115200);
   pinMode(DOOR_SWITCH_PIN, INPUT_PULLUP);
-  pinMode(COOLING_RELAY_PIN, OUTPUT);
-  pinMode(VENT_RELAY_PIN, OUTPUT);
 
   dht.begin();
   connectWiFi();
 
-  mqtt.setServer(MQTT_BROKER, MQTT_PORT);
-  mqtt.setCallback(handleMqttCommand);
+  mqtt.setServer(MQTT_HOST, MQTT_PORT);
 }
 
 void loop() {
@@ -121,24 +91,18 @@ void loop() {
     // Slide switch to GND = closed (LOW), open = HIGH
     bool doorOpen = (digitalRead(DOOR_SWITCH_PIN) == HIGH);
 
-    // Automated Regulation Logic (unless manual override is active)
-    bool coolingOn = manualOverride ? manualCoolingState : (temp > targetTempC + 1.0);
-    bool ventOn = manualOverride ? manualVentState : (hum > maxHumidity || ethylenePpm > maxEthylenePpm);
-
-    digitalWrite(COOLING_RELAY_PIN, coolingOn ? HIGH : LOW);
-    digitalWrite(VENT_RELAY_PIN, ventOn ? HIGH : LOW);
-
-    // Build JSON telemetry payload
+    // Build JSON telemetry payload. Sensor readings only.
+    //
+    // The field set must match the server's TelemetryIn schema exactly: the ingest
+    // endpoint rejects unknown fields (NFR-09), so a stray field would make every
+    // reading fail. The crop is not sent because the server already knows which
+    // crop a room holds, and a device must not be able to contradict it.
     JsonDocument doc;
     doc["room_id"] = "ROOM-1";
-    doc["crop"] = "Citrus (Washington Navel)";
     doc["temp_c"] = round(temp * 10.0) / 10.0;
     doc["humidity_pct"] = round(hum * 10.0) / 10.0;
     doc["ethylene_ppm"] = round(ethylenePpm * 10.0) / 10.0;
     doc["door_open"] = doorOpen;
-    doc["cooling_relay"] = coolingOn;
-    doc["vent_relay"] = ventOn;
-    doc["manual_override"] = manualOverride;
 
     char out[256];
     serializeJson(doc, out);

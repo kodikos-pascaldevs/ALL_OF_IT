@@ -30,34 +30,6 @@
       "top": 120,
       "left": -130,
       "attrs": {}
-    },
-    {
-      "type": "wokwi-led",
-      "id": "led_cool",
-      "top": 40,
-      "left": 210,
-      "attrs": { "color": "cyan", "label": "COOLING RELAY" }
-    },
-    {
-      "type": "wokwi-led",
-      "id": "led_vent",
-      "top": 120,
-      "left": 210,
-      "attrs": { "color": "orange", "label": "VENTILATION RELAY" }
-    },
-    {
-      "type": "wokwi-resistor",
-      "id": "r1",
-      "top": 90,
-      "left": 170,
-      "attrs": { "value": "220" }
-    },
-    {
-      "type": "wokwi-resistor",
-      "id": "r2",
-      "top": 170,
-      "left": 170,
-      "attrs": { "value": "220" }
     }
   ],
   "connections": [
@@ -73,15 +45,7 @@
     [ "pot1:SIG", "esp:34", "purple", [ "v0" ] ],
 
     [ "sw1:1", "esp:4", "blue", [ "v0" ] ],
-    [ "sw1:2", "esp:GND.2", "black", [ "v0" ] ],
-
-    [ "esp:2", "r1:1", "cyan", [ "v0" ] ],
-    [ "r1:2", "led_cool:A", "cyan", [ "v0" ] ],
-    [ "led_cool:C", "esp:GND.1", "black", [ "v0" ] ],
-
-    [ "esp:5", "r2:1", "orange", [ "v0" ] ],
-    [ "r2:2", "led_vent:A", "orange", [ "v0" ] ],
-    [ "led_vent:C", "esp:GND.1", "black", [ "v0" ] ]
+    [ "sw1:2", "esp:GND.2", "black", [ "v0" ] ]
   ],
   "dependencies": {}
 }

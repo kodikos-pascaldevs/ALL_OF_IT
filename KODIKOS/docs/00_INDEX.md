@@ -18,6 +18,9 @@
 | [`05_PRIORITY_MATRIX.md`](./05_PRIORITY_MATRIX.md) | P0 / P1 / P2 by requirement and task | Current |
 | [`06_DEMO_SCRIPT.md`](./06_DEMO_SCRIPT.md) | 3-minute demo spine and judge Q&A | Current |
 | [`07_SUBMISSION_CHECKLIST.md`](./07_SUBMISSION_CHECKLIST.md) | Submission gates and evidence required | Current |
+| [`08_P0_SYSTEM_DESIGN.md`](./08_P0_SYSTEM_DESIGN.md) | Concrete design for the 13 P0-A features: components, tables, APIs, flows, acceptance checks | Current |
+| [`09_FRONT_PAGE_SPEC.md`](./09_FRONT_PAGE_SPEC.md) | First screen after login: copy, layout, inputs, states, acceptance criteria | Current |
+| [`10_FRONTEND_CONTRACT.md`](./10_FRONTEND_CONTRACT.md) | **Living file**: after each backend feature, what the UI needs as input and gives as output | Update every task |
 | [`evidence/CALL_LOG.md`](./evidence/CALL_LOG.md) | Anonymised customer conversation record (empty until real calls happen) | Template |
 | [`evidence/SOURCES.md`](./evidence/SOURCES.md) | Source register for every number used in the deck | Template |
 
@@ -31,9 +34,11 @@ If any document contradicts `SPECIFICATION.md`, the specification wins.
 2. `02_IMPLEMENTATION_AUDIT.md` — what is actually built versus claimed.
 3. `03_IMPLEMENTATION_ROADMAP.md` — the only authorised build order.
 4. `04_ARCHITECTURE_DECISIONS.md` — target design and decisions still open.
-5. `05_PRIORITY_MATRIX.md` — what must work for the demo.
-6. `06_DEMO_SCRIPT.md` — what the judges will see.
-7. `07_SUBMISSION_CHECKLIST.md` — what must be true before 07:00 Saturday.
+5. `08_P0_SYSTEM_DESIGN.md` — concrete P0-A design and acceptance checks.
+6. `09_FRONT_PAGE_SPEC.md` — the first screen, its inputs and states.
+7. `05_PRIORITY_MATRIX.md` — what must work for the demo.
+8. `06_DEMO_SCRIPT.md` — what the judges will see.
+9. `07_SUBMISSION_CHECKLIST.md` — what must be true before 07:00 Saturday.
 
 ---
 
@@ -91,6 +96,9 @@ KODIKOS/
 │   ├── 05_PRIORITY_MATRIX.md
 │   ├── 06_DEMO_SCRIPT.md
 │   ├── 07_SUBMISSION_CHECKLIST.md
+│   ├── 08_P0_SYSTEM_DESIGN.md
+│   ├── 09_FRONT_PAGE_SPEC.md
+│   ├── 10_FRONTEND_CONTRACT.md
 │   ├── evidence/
 │   ├── reference/             ← Kodikos and SmartStock PDFs
 │   └── _archive/              ← raw imported documents
