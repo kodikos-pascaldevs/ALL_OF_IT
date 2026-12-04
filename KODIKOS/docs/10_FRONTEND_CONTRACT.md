@@ -88,8 +88,8 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 | | |
 |---|---|
 | **Inputs** | No new input fields. On intake the operator already picks `room_id` and `weight_kg`; the UI should now show the room's free space next to that choice, and should surface the refusal message instead of a generic error. |
-| **Outputs** | Three rooms, one per crop (citrus / tomatoes / potatoes). Every room object gains `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`. Occupancy is computed from the lots physically in the room, so it rises on intake and falls on dispatch. Every lot gains `volume_m3`, derived from weight ÷ the crop's bulk density (`kg_per_m3`), so heavy potatoes take less space per kg than tomatoes. Intake that does not fit is refused with **409** and a readable reason: *"Not enough space in ROOM-2: the lot needs 375.0 m³, only 50.42 m³ of 80.0 m³ is free."* |
-| **API** | `GET /api/rooms` → adds `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`. `POST /api/lots` → may return **409** with `{detail}`. `GET /api/lots`, `GET /api/dispatch-queue` → lots add `volume_m3`. |
+| **Outputs** | Three rooms, one per crop (citrus / tomatoes / potatoes). Every room object gains `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`, `lot_count`. Occupancy is computed from the lots physically in the room, so it rises on intake and falls on dispatch. Every lot gains `volume_m3`, derived from weight ÷ the crop's bulk density (`kg_per_m3`), so heavy potatoes take less space per kg than tomatoes. Intake that does not fit is refused with **409** and a readable reason: *"Not enough space in ROOM-2: the lot needs 375.0 m³, only 50.42 m³ of 80.0 m³ is free."* |
+| **API** | `GET /api/rooms` → adds `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`, `lot_count`. `POST /api/lots` → may return **409** with `{detail}`. `GET /api/lots`, `GET /api/dispatch-queue` → lots add `volume_m3`. |
 | **Screen** | Rooms: a bar per room with used / capacity m³ and %. Intake: free space for the selected room, and the 409 reason in the form. Today: "space left" KPI. |
 | **Done check** | Verified live: ROOM-2 went 24.58 → 29.58 m³ when 1200 kg of tomatoes (5.0 m³) was added; 90 t was refused with 409; dispatching a lot freed its volume; occupancy was identical after a restart. |
 
@@ -361,4 +361,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-15 | Stale sensor: rooms report `LIVE`/`STALE`/`NO_DATA` derived from the last reading; stale lots are `estimate_unconfirmed`; demo can pause the feed. |
 | 2026-12-04 | TASK-16 | Alert log: `GET /alerts`, `POST /alerts/{id}/ack`; stale alerts auto-close on recovery, excursion alerts stay open until acked; derived escalation after 10 min; Alerts panel on Rooms. |
 | 2026-12-04 | TASK-34/36 | Dispatch orders: propose (`PENDING`, moves no lot) then named approve/reject; expired, held and stale lots refused; direct `/lots/{id}/dispatch` removed. |
+| 2026-12-04 | TASK-08 | `GET /rooms` adds derived `lot_count`; each room card shows "N lots in storage · used / capacity m³". |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

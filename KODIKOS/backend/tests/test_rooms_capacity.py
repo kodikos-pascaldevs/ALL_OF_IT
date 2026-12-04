@@ -106,6 +106,30 @@ def test_dispatching_a_lot_frees_its_volume(client, session, dispatch_via_order)
     assert after["used_m3"] == pytest.approx(before["used_m3"] - lot.volume_m3, abs=0.01)
 
 
+def test_room_reports_how_many_lots_it_holds(client, session):
+    physically_present = [
+        lot
+        for lot in lot_repo.list_lots(session)
+        if lot.room_id == "ROOM-1" and lot.status in ("IN_STORAGE", "HELD")
+    ]
+    assert _room(client, "ROOM-1")["lot_count"] == len(physically_present)
+
+
+def test_lot_count_drops_when_a_lot_is_dispatched(client, session, dispatch_via_order):
+    before = _room(client, "ROOM-1")["lot_count"]
+    lot = next(
+        row
+        for row in lot_repo.list_lots(session)
+        if row.room_id == "ROOM-1"
+        and row.status == "IN_STORAGE"
+        and row.safe_days_remaining > 0
+    )
+
+    dispatch_via_order(lot.lot_id)
+
+    assert _room(client, "ROOM-1")["lot_count"] == before - 1
+
+
 def test_over_capacity_intake_is_refused(client, session):
     room = _room(client, "ROOM-1")
     # Volume needed to exceed what is left, converted back to kilograms.

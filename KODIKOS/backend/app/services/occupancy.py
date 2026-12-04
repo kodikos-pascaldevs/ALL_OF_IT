@@ -26,13 +26,14 @@ class Occupancy:
     used_m3: float
     available_m3: float
     occupancy_pct: float
+    lot_count: int = 0
 
     @property
     def is_full(self) -> bool:
         return self.available_m3 <= 0
 
 
-def compute(capacity_m3: float, used_m3: float) -> Occupancy:
+def compute(capacity_m3: float, used_m3: float, lot_count: int = 0) -> Occupancy:
     """Clamp to the physically possible range and round for display."""
     used = round(max(0.0, used_m3), 2)
     capacity = round(capacity_m3, 2)
@@ -43,12 +44,14 @@ def compute(capacity_m3: float, used_m3: float) -> Occupancy:
         used_m3=used,
         available_m3=available,
         occupancy_pct=pct,
+        lot_count=max(0, lot_count),
     )
 
 
 def for_room(session: Session, room_id: str, capacity_m3: float) -> Occupancy:
     used = lot_repo.occupied_volume_m3(session, room_id, OCCUPYING_STATUSES)
-    return compute(capacity_m3, used)
+    count = lot_repo.count_occupying(session, room_id, OCCUPYING_STATUSES)
+    return compute(capacity_m3, used, count)
 
 
 def fits(occupancy: Occupancy, extra_m3: float) -> bool:

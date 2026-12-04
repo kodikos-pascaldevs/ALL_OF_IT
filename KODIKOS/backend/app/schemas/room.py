@@ -41,6 +41,8 @@ class RoomView(RoomState):
     used_m3: float = 0.0
     available_m3: float = 0.0
     occupancy_pct: float = 0.0
+    # How many lots physically occupy the room. Derived, never stored.
+    lot_count: int = 0
 
     # Derived on every read from ``last_updated`` and the clock, never stored.
     status: str = "LIVE"  # LIVE, STALE, NO_DATA

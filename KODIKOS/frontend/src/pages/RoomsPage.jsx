@@ -119,6 +119,18 @@ export default function RoomsPage({
                   </div>
                   <h3 className="mt-1 text-base font-bold text-white">{room.name}</h3>
                   <p className="text-xs text-slate-400">{room.crop}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    <span className="font-semibold text-slate-200">
+                      {room.lot_count}
+                    </span>{" "}
+                    {room.lot_count === 1 ? "lot" : "lots"} in storage
+                    {room.capacity_m3 > 0 && (
+                      <>
+                        {" · "}
+                        {room.used_m3} / {room.capacity_m3} m³ used
+                      </>
+                    )}
+                  </p>
                 </div>
                 <Badge variant={badgeVariant}>{badgeLabel}</Badge>
               </div>

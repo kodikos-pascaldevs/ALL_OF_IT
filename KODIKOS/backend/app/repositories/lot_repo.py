@@ -127,3 +127,19 @@ def occupied_volume_m3(
         LotRow.status.in_(tuple(statuses)),
     )
     return float(session.scalar(statement) or 0.0)
+
+
+def count_occupying(
+    session: Session, room_id: str, statuses: Iterable[str] = ("IN_STORAGE", "HELD")
+) -> int:
+    """How many lots physically occupy a room.
+
+    Counted in SQL and over the same statuses as occupancy: a dispatched or
+    written-off lot has left the room and must not be counted.
+    """
+    statement = (
+        select(func.count())
+        .select_from(LotRow)
+        .where(LotRow.room_id == room_id, LotRow.status.in_(tuple(statuses)))
+    )
+    return int(session.scalar(statement) or 0)

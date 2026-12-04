@@ -321,6 +321,7 @@ def get_rooms(db: Session = Depends(get_db)):
                 used_m3=occupancy.used_m3,
                 available_m3=occupancy.available_m3,
                 occupancy_pct=occupancy.occupancy_pct,
+                lot_count=occupancy.lot_count,
                 freshness=freshness_service.for_room(row, moment),
             )
         )

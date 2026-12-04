@@ -42,12 +42,14 @@ def to_view(
     available_m3: float,
     occupancy_pct: float,
     freshness: Freshness,
+    lot_count: int = 0,
 ) -> RoomView:
     return RoomView(
         **to_schema(row).model_dump(),
         used_m3=used_m3,
         available_m3=available_m3,
         occupancy_pct=occupancy_pct,
+        lot_count=lot_count,
         status=freshness.status,
         stale_for_s=freshness.age_s,
         stale_after_s=freshness.stale_after_s,
