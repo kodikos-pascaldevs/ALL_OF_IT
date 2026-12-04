@@ -14,7 +14,10 @@ import {
   fetchRoomExcursions,
   fetchRoomReadings,
   fetchRooms,
+  holdLot as apiHoldLot,
+  releaseLot as apiReleaseLot,
   rejectOrder as apiRejectOrder,
+  writeOffLot as apiWriteOffLot,
 } from "../api/v1";
 import {
   classifyStatus,
@@ -89,6 +92,8 @@ function buildCertificate(order) {
   };
 }
 
+// The timeline is derived from the lot record. It is NOT the tamper-evident event
+// log (TASK-27/28, not built): `ref` is a human-readable reference, never a hash.
 function buildLotEvents(lot) {
   const events = [];
   if (lot.received_at) {
@@ -97,7 +102,7 @@ function buildLotEvents(lot) {
       ts: lot.received_at,
       type: "LOT_RECEIVED",
       actor: lot.supplier || "intake",
-      hash: `room ${lot.room_id}`,
+      ref: `room ${lot.room_id}`,
     });
   }
   if (Number(lot.excursion_penalty_days) > 0) {
@@ -106,7 +111,16 @@ function buildLotEvents(lot) {
       ts: lot.received_at || "",
       type: "EXCURSION_PENALTY",
       actor: "system",
-      hash: `-${lot.excursion_penalty_days} d penalty`,
+      ref: `-${lot.excursion_penalty_days} d penalty`,
+    });
+  }
+  if (lot.status === "HELD" && lot.held_at) {
+    events.push({
+      id: `${lot.lot_id}-held`,
+      ts: lot.held_at,
+      type: "LOT_HELD",
+      actor: "manager",
+      ref: lot.hold_reason || "held for inspection",
     });
   }
   if (lot.status === "DISPATCHED" && lot.dispatched_at) {
@@ -115,7 +129,7 @@ function buildLotEvents(lot) {
       ts: lot.dispatched_at,
       type: "DISPATCH_APPROVED",
       actor: "manager",
-      hash: `CERT-DZ-${lot.lot_id}`,
+      ref: "approved dispatch order",
     });
   }
   return events;
@@ -448,28 +462,42 @@ export function useSmartStock({ enabled = true } = {}) {
     }
   };
 
-  const holdLot = (lotId, reason) => {
+  const holdLot = async (lotId, reason) => {
     if (offline || role === "anonymous") return { ok: false, detail: "Unauthorized or offline" };
-    return {
-      ok: false,
-      detail: "Hold/release is not yet exposed by the backend API (feat/p0-backend).",
-    };
+    if (!reason?.trim()) return { ok: false, detail: "A hold must include a reason." };
+    try {
+      await apiHoldLot(lotId, { reason, actor: actorForRole(role) });
+      await syncFromBackend(selectedRoomId, readingsRange);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, detail: extractApiError(err, "Could not hold the lot").detail };
+    }
   };
 
-  const releaseLot = (lotId) => {
+  const releaseLot = async (lotId) => {
     if (offline || role !== "manager") return { ok: false, detail: "Unauthorized or offline" };
-    return {
-      ok: false,
-      detail: "Hold/release is not yet exposed by the backend API (feat/p0-backend).",
-    };
+    try {
+      await apiReleaseLot(lotId, { actor: actorForRole(role) });
+      await syncFromBackend(selectedRoomId, readingsRange);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, detail: extractApiError(err, "Could not release the lot").detail };
+    }
   };
 
-  const writeOffLot = (lotId, kg, reason) => {
+  const writeOffLot = async (lotId, kg, reason) => {
     if (offline || role !== "manager") return { ok: false, detail: "403 NOT_ALLOWED" };
-    return {
-      ok: false,
-      detail: "Write-off is not yet exposed by the backend API (feat/p0-backend).",
-    };
+    const amount = Number(kg);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { ok: false, detail: "Enter a write-off amount of at least 1 kg." };
+    }
+    try {
+      await apiWriteOffLot(lotId, { kg: amount, reason, actor: actorForRole(role) });
+      await syncFromBackend(selectedRoomId, readingsRange);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, detail: extractApiError(err, "Could not record the write-off").detail };
+    }
   };
 
   const proposeOrder = async ({ lot_ids, buyer_code, truck, planned_date, reason_if_out_of_order }) => {
@@ -527,11 +555,11 @@ export function useSmartStock({ enabled = true } = {}) {
   };
 
   const rejectOrder = async (orderId, reason) => {
-    if (offline || role !== "manager" || !reason.trim()) {
+    if (offline || role !== "manager" || !reason?.trim()) {
       return { ok: false, detail: "A named manager and a reason are required." };
     }
     try {
-      await apiRejectOrder(orderId, actorForRole(role), reason);
+      await apiRejectOrder(orderId, actorForRole(role), reason.trim());
       await syncFromBackend(selectedRoomId, readingsRange);
       return { ok: true };
     } catch (err) {

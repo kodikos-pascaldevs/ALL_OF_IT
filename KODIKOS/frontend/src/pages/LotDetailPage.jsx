@@ -74,8 +74,8 @@ export default function LotDetailPage({
             <button
               type="button"
               disabled={offline || role === "anonymous"}
-              onClick={() => {
-                const res = onHold(lot.id, holdReason);
+              onClick={async () => {
+                const res = await onHold(lot.id, holdReason);
                 if (res && !res.ok) setMsg(res.detail);
               }}
               className="btn btn-outline border-[#0F2942]/30 text-[#0F2942]"
@@ -87,8 +87,8 @@ export default function LotDetailPage({
             <button
               type="button"
               disabled={offline || role !== "manager"}
-              onClick={() => {
-                const res = onRelease(lot.id);
+              onClick={async () => {
+                const res = await onRelease(lot.id);
                 if (res && !res.ok) setMsg(res.detail);
               }}
               className="btn btn-primary"
@@ -108,7 +108,7 @@ export default function LotDetailPage({
             ["− Delay", `${c.delay_loss} d`],
             ["− Storage", `${c.storage_loss} d`],
             ["− Temp loss", `${c.temperature_loss} d`],
-            ["= Remaining", `${c.remaining_days} d`],
+            ["Remaining (backend)", `${c.remaining_days} d`],
           ].map(([lbl, val], idx) => (
             <div
               key={lbl}
@@ -123,25 +123,34 @@ export default function LotDetailPage({
         </div>
         <p className="text-xs text-[#0F2942]/70">
           Source: {c.source_note}. Estimated remaining commercial life — not an AI prediction.
+          Components are rounded to 0.1 d; the remaining figure comes from the backend and is
+          authoritative, so the parts can differ from it by 0.1 d.
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Hash-Chained Event Timeline (§7.9) */}
+        {/* Derived event timeline (the tamper-evident hash chain is TASK-27/28) */}
         <div className="rounded-2xl border border-[#0F2942]/15 bg-white p-6 space-y-3 lg:col-span-2">
           <h2 className="font-display text-xl font-bold text-[#0F2942]">Lot event timeline</h2>
+          <p className="text-xs text-[#0F2942]/60">
+            Derived from the lot record. The tamper-evident hash chain is not built yet (TASK-27/28).
+          </p>
           <div className="divide-y divide-[#0F2942]/10">
-            {lot.events.map((ev) => (
-              <div key={ev.id} className="flex flex-col justify-between gap-1 py-3 sm:flex-row">
-                <div>
-                  <div className="font-bold text-[#0F2942]">{ev.type}</div>
-                  <div className="text-xs text-[#0F2942]/70">
-                    actor: {ev.actor} · hash: <span className="tabular-nums">{ev.hash}</span>
+            {lot.events.length === 0 ? (
+              <p className="py-3 text-sm text-[#0F2942]/60">No events recorded for this lot yet.</p>
+            ) : (
+              lot.events.map((ev) => (
+                <div key={ev.id} className="flex flex-col justify-between gap-1 py-3 sm:flex-row">
+                  <div>
+                    <div className="font-bold text-[#0F2942]">{ev.type}</div>
+                    <div className="text-xs text-[#0F2942]/70">
+                      actor: {ev.actor} · ref: <span className="tabular-nums">{ev.ref}</span>
+                    </div>
                   </div>
+                  <span className="tabular-nums text-xs font-medium text-[#0F2942]/75">{ev.ts}</span>
                 </div>
-                <span className="tabular-nums text-xs font-medium text-[#0F2942]/75">{ev.ts}</span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -153,9 +162,9 @@ export default function LotDetailPage({
             <p className="text-sm text-[#0F2942]/75">Lot is {lot.state} and cannot be written off.</p>
           ) : (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
-                const res = onWriteOff(lot.id, writeOffKg, writeOffReason);
+                const res = await onWriteOff(lot.id, writeOffKg, writeOffReason);
                 setMsg(res.ok ? "Write-off recorded." : res.detail);
               }}
               className="space-y-3"

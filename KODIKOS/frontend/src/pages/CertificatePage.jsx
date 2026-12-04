@@ -12,6 +12,7 @@ export default function CertificatePage({
 }) {
   const [approvingId, setApprovingId] = useState(null);
   const [rejectingId, setRejectingId] = useState(null);
+  const [rejectBusy, setRejectBusy] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [expandedCertId, setExpandedCertId] = useState(null);
   const [statusMsg, setStatusMsg] = useState("");
@@ -161,11 +162,12 @@ export default function CertificatePage({
                                 <button
                                   type="button"
                                   disabled={offline || Boolean(cert.received_at)}
+                                  title="Recorded locally for this session. Persistent receipt is TASK-45 (not built yet)."
                                   onClick={() => onConfirmReceipt(cert.id)}
                                   className="btn btn-primary btn-xs h-8 px-3 font-semibold"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" />
-                                  {cert.received_at ? "Received" : "Confirm receipt"}
+                                  {cert.received_at ? "Received (session)" : "Confirm receipt"}
                                 </button>
                               </>
                             )}
@@ -190,15 +192,25 @@ export default function CertificatePage({
                               />
                               <button
                                 type="button"
-                                disabled={offline || !rejectReason.trim()}
-                                onClick={() => {
-                                  onRejectOrder(order.id, rejectReason);
-                                  setRejectReason("");
-                                  setRejectingId(null);
+                                disabled={offline || rejectBusy || !rejectReason.trim()}
+                                onClick={async () => {
+                                  setRejectBusy(true);
+                                  try {
+                                    const res = await onRejectOrder(order.id, rejectReason);
+                                    if (res && !res.ok) {
+                                      setStatusMsg(res.detail);
+                                      return;
+                                    }
+                                    setStatusMsg(`Order ${order.id} rejected.`);
+                                    setRejectReason("");
+                                    setRejectingId(null);
+                                  } finally {
+                                    setRejectBusy(false);
+                                  }
                                 }}
                                 className="btn btn-primary btn-sm h-9"
                               >
-                                Confirm reject
+                                {rejectBusy ? "Rejecting..." : "Confirm reject"}
                               </button>
                               <button
                                 type="button"
@@ -220,31 +232,23 @@ export default function CertificatePage({
                           <td colSpan={7} className="p-4">
                             <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#0284C7] bg-white p-4">
                               <div className="flex items-center gap-4">
-                                <div className="grid grid-cols-5 gap-1 rounded-lg border border-[#0F2942]/20 bg-white p-2">
-                                  {[
-                                    1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0,
-                                    1, 1, 1,
-                                  ].map((cell, i) => (
-                                    <div
-                                      key={i}
-                                      className={`h-2.5 w-2.5 ${
-                                        cell ? "bg-[#0F2942]" : "bg-[#F3F6FA]"
-                                      }`}
-                                    />
-                                  ))}
+                                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-lg border border-dashed border-[#0F2942]/30 bg-[#F3F6FA] text-center text-[10px] font-semibold leading-tight text-[#0F2942]/60">
+                                  QR
+                                  <br />
+                                  pending
                                 </div>
                                 <div className="space-y-1 text-xs tabular-nums text-[#0F2942]/80">
                                   <div className="font-display text-sm font-bold text-[#0F2942]">
-                                    Loading Record {cert.id} · Verified
+                                    Loading record {cert.id}
                                   </div>
                                   <div>
                                     <strong>Approved by:</strong> {order.approved_by}
                                   </div>
                                   <div>
-                                    <strong>Record / SHA-256:</strong> {cert.sha256}
+                                    <strong>SHA-256:</strong> {cert.sha256}
                                   </div>
-                                  <div>
-                                    <strong>Verify URL:</strong> /verify/{cert.sha256.slice(0, 12)}...
+                                  <div className="text-[#0F2942]/60">
+                                    Integrity hash + public verify link are not built yet (TASK-41/44).
                                   </div>
                                 </div>
                               </div>

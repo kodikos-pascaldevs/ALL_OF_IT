@@ -12,7 +12,7 @@ from typing import Iterable, List, Optional
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..db.models import LotRow
+from ..db.models import LotRow, WriteOffRow
 from ..schemas.lot import LotRecord
 
 _LOT_NUMBER = re.compile(r"^LOT-(\d+)$")
@@ -36,6 +36,8 @@ def to_schema(row: LotRow, *, estimate_unconfirmed: bool = False) -> LotRecord:
         urgency=row.urgency,
         status=row.status,
         dispatched_at=row.dispatched_at,
+        hold_reason=row.hold_reason,
+        held_at=row.held_at,
         estimate_unconfirmed=estimate_unconfirmed,
     )
 
@@ -164,3 +166,32 @@ def count_occupying(
         .where(LotRow.room_id == room_id, LotRow.status.in_(tuple(statuses)))
     )
     return int(session.scalar(statement) or 0)
+
+
+def add_write_off(
+    session: Session,
+    lot_id: str,
+    kg: int,
+    value_dzd: int,
+    reason: str,
+    actor: str,
+    created_at: str,
+) -> WriteOffRow:
+    """Append one write-off record. Never updated, so loss is auditable."""
+    row = WriteOffRow(
+        lot_id=lot_id,
+        kg=kg,
+        value_dzd=value_dzd,
+        reason=reason,
+        actor=actor,
+        created_at=created_at,
+    )
+    session.add(row)
+    return row
+
+
+def list_write_offs(session: Session, lot_id: Optional[str] = None) -> List[WriteOffRow]:
+    statement = select(WriteOffRow).order_by(WriteOffRow.write_off_id)
+    if lot_id is not None:
+        statement = statement.where(WriteOffRow.lot_id == lot_id)
+    return list(session.scalars(statement))

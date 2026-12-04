@@ -253,6 +253,19 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-29 / TASK-30 — hold, release and write-off
+**Status: API READY · UI READY** (T29 is P1 but the UI exposed the buttons, so it is implemented rather than faked)
+
+| | |
+|---|---|
+| **Inputs** | **Hold:** a reason (required) on a lot in storage. **Release:** one click on a held lot. **Write-off:** kg (> 0, ≤ current weight) and a reason. |
+| **Outputs** | Hold moves the lot `IN_STORAGE → HELD`: it stays in its room and still counts toward occupancy, but leaves the dispatch queue and cannot be proposed. Release returns it to `IN_STORAGE`. Write-off records an **append-only** `write_off` row (kg, value, reason, actor, time), reduces the lot's weight/value, and marks the lot `WRITTEN_OFF` when the whole lot is discarded. The lot detail timeline shows the hold with its reason. |
+| **API** | `POST /api/lots/{id}/hold {reason, actor}` → **200** with the updated lot, **409** if not `IN_STORAGE`, **422** without a reason. `POST /api/lots/{id}/release {actor}` → **200**, **409** if not `HELD`. `POST /api/lots/{id}/write-off {kg, reason, actor}` → **200**, **409** if dispatched/written off, **422** if kg ≤ 0, kg > weight, or no reason. |
+| **Rules** | Dispatched and written-off lots are frozen. A partial write-off keeps the lot `IN_STORAGE` and reduces weight/value proportionally; a full write-off frees the room. Every write-off is recorded, never overwritten, so cumulative loss can be recomputed. |
+| **Done check** | Verified live: hold LOT-101 → `HELD`, absent from the queue, room `lot_count` unchanged; proposing it → **409**; release → `IN_STORAGE`; write off 10 kg → weight 2500→2490, value falls; write off > weight → **422**. |
+
+---
+
 ### TASK-34 / TASK-36 — pending order and named approval
 **Status: API READY · UI READY** (certificate, QR and SHA-256 are T41/T42/T46)
 
@@ -375,4 +388,6 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-08 | `GET /rooms` adds derived `lot_count`; each room card shows "N lots in storage · used / capacity m³". |
 | 2026-12-04 | TASK-08b | `GET /rooms/{id}/lots` lists the lots physically in a room (FEFO); each room card gains a "Show lots (N)" toggle. |
 | 2026-12-04 | — | Frontend replaced with the `feat/frontend` dashboard (Today/Rooms/Queue/Lot/Orders). Dispatch now goes through the real `/api/orders` propose → named-approve flow instead of the removed direct `/lots/{id}/dispatch`. |
+| 2026-12-04 | TASK-29/30 | Lot lifecycle made real: `POST /lots/{id}/hold|release|write-off`. Hold quarantines (still in room, out of queue), write-off is append-only and reduces weight/value, dispatched/written-off lots are frozen. The lot timeline is labelled as derived (the hash chain is T27/28). Certificate panel no longer shows a fake QR or "Verified"; receipt is labelled session-only (T45). |
+| 2026-12-04 | — | Frontend test suite (Vitest, 21 tests) pins the shelf-life math and the UI→backend URL/payload contract. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

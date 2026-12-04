@@ -35,8 +35,34 @@ class LotRecord(BaseModel):
     excursion_penalty_days: float
     safe_days_remaining: float
     urgency: str  # CRITICAL, WARNING, SAFE
-    status: str   # IN_STORAGE, DISPATCHED
+    status: str   # IN_STORAGE, HELD, DISPATCHED, RECEIVED, WRITTEN_OFF
     dispatched_at: Optional[str] = None
+    # Quarantine detail, set while a lot is held and cleared on release.
+    hold_reason: Optional[str] = None
+    held_at: Optional[str] = None
     # True when the room that holds this lot stopped reporting, so the life
     # estimate is the last known one and may have drifted. Derived on read.
     estimate_unconfirmed: bool = False
+
+
+class LotHold(BaseModel):
+    """Quarantine a lot. A reason is required: a hold nobody can explain is a
+    hold nobody can release."""
+
+    reason: str = Field(min_length=1, max_length=200)
+    actor: Optional[str] = Field(default=None, max_length=80)
+
+
+class LotRelease(BaseModel):
+    """Release a held lot back into storage."""
+
+    actor: Optional[str] = Field(default=None, max_length=80)
+
+
+class LotWriteOff(BaseModel):
+    """Discard some or all of a lot. ``kg`` is validated against the lot's
+    current weight in the service, because that is a business rule, not a shape."""
+
+    kg: int = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=200)
+    actor: Optional[str] = Field(default=None, max_length=80)

@@ -696,3 +696,28 @@ Each slice ends with a demo you can show and a test you can run.
 - The build order is small, vertical, and demoable at every slice.
 - No feature controls refrigeration.
 - No claim of AI, certification, or food safety.
+
+---
+
+## 12. Frontend ↔ backend status (2026-12-04)
+
+Every button in the dashboard is either wired to a real endpoint or clearly marked as not built. This
+table is the contract the frontend tests pin (`KODIKOS/frontend/src/api/v1.test.js`).
+
+| Screen / action | Backend | Status |
+|---|---|---|
+| Dashboard (at-risk value, urgency) | `GET /rooms`, `GET /lots`, `GET /alerts` | **real** |
+| Rooms: live telemetry, 24 h history, excursions | `GET /rooms/{id}/readings`, `GET /rooms/{id}/excursions` | **real** |
+| Alert acknowledge | `POST /alerts/{id}/ack` | **real** |
+| Queue (FEFO ranking, transit hours) | `GET /lots`, `GET /crops` | **real** |
+| Propose dispatch order | `POST /orders` (PENDING, moves nothing) | **real** |
+| Approve / reject (named manager) | `POST /orders/{id}/approve`, `POST /orders/{id}/reject` | **real** |
+| Hold / release | `POST /lots/{id}/hold`, `POST /lots/{id}/release` | **real** |
+| Write-off (full + partial) | `POST /lots/{id}/write-off` | **real** |
+| Lot event timeline | derived from the lot record | **real, derived** — the tamper-evident hash chain is T27/28, not built |
+| Certificate SHA-256 + QR + public verify | — | **not built** (T41/42/44); the UI shows an explicit "pending" placeholder, never a fake hash or "Verified" |
+| Confirm receipt | local session only | **not built** (T45); labelled "Received (session)" |
+| Role switch (manager/clerk/anonymous) | client-side demo | **real auth is T37**; the backend still refuses an anonymous approval, so the gate holds |
+
+Rule: a feature that is not built must say so on screen. The UI never claims a hash, a signature, a
+certificate, or a prediction it does not have.

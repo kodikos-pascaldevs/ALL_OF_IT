@@ -53,7 +53,7 @@ from app.schemas.demo import (
     ResetResult,
 )
 from app.schemas.excursion import ExcursionRecord
-from app.schemas.lot import LotCreate, LotRecord
+from app.schemas.lot import LotCreate, LotHold, LotRecord, LotRelease, LotWriteOff
 from app.schemas.order import OrderApprove, OrderCreate, OrderRecord, OrderReject
 from app.schemas.room import RoomState, RoomView
 from app.schemas.telemetry import ReadingRecord, TelemetryAccepted, TelemetryIn
@@ -61,6 +61,7 @@ from app.services import alerts as alert_service
 from app.services import clock as clock_service
 from app.services import demo as demo_service
 from app.services import freshness as freshness_service
+from app.services import lifecycle as lifecycle_service
 from app.services import occupancy as occupancy_service
 from app.services import orders as order_service
 from app.services import telemetry as telemetry_service
@@ -554,6 +555,76 @@ def create_lot(payload: LotCreate, db: Session = Depends(get_db)):
         db.rollback()
         raise
     return lot
+
+
+# ---------------------------------------------------------------------------
+# Lot lifecycle: hold, release, write-off (FR-19, TASK-30)
+#
+# Each is a real transition on a lot, not a label. A held lot still ages and
+# occupies space but leaves the dispatch queue; a write-off is append-only and
+# reduces the lot's weight. Dispatched/written-off lots are frozen.
+# ---------------------------------------------------------------------------
+@app.post("/api/lots/{lot_id}/hold", response_model=LotRecord)
+def hold_lot(lot_id: str, payload: LotHold, db: Session = Depends(get_db)):
+    """Quarantine a lot in storage. It stays in the room but leaves the queue."""
+    try:
+        row = lifecycle_service.hold(db, lot_id, payload.reason, payload.actor or "operator")
+        db.commit()
+    except lifecycle_service.LotNotFound:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Lot not found") from None
+    except lifecycle_service.WrongState as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail=f"Only a lot in storage can be held (it is {exc.status})."
+        ) from None
+    except lifecycle_service.ReasonRequired:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="A hold must include a reason.") from None
+    return lot_repo.to_schema(row)
+
+
+@app.post("/api/lots/{lot_id}/release", response_model=LotRecord)
+def release_lot(lot_id: str, payload: LotRelease, db: Session = Depends(get_db)):
+    """Release a held lot back into storage."""
+    try:
+        row = lifecycle_service.release(db, lot_id)
+        db.commit()
+    except lifecycle_service.LotNotFound:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Lot not found") from None
+    except lifecycle_service.WrongState as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409, detail=f"Only a held lot can be released (it is {exc.status})."
+        ) from None
+    return lot_repo.to_schema(row)
+
+
+@app.post("/api/lots/{lot_id}/write-off", response_model=LotRecord)
+def write_off_lot(lot_id: str, payload: LotWriteOff, db: Session = Depends(get_db)):
+    """Discard some or all of a lot. Records who, how much, why and when."""
+    try:
+        row = lifecycle_service.write_off(
+            db, lot_id, payload.kg, payload.reason, payload.actor or "operator"
+        )
+        db.commit()
+    except lifecycle_service.LotNotFound:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Lot not found") from None
+    except lifecycle_service.WrongState as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=f"A {exc.status} lot cannot be written off.",
+        ) from None
+    except lifecycle_service.ReasonRequired:
+        db.rollback()
+        raise HTTPException(status_code=422, detail="A write-off must include a reason.") from None
+    except lifecycle_service.InvalidWriteOff as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=exc.detail) from None
+    return lot_repo.to_schema(row)
 
 
 # ---------------------------------------------------------------------------

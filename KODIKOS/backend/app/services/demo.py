@@ -23,6 +23,7 @@ from ..db.models import (
     ReadingRow,
     RoomRow,
     SettingRow,
+    WriteOffRow,
 )
 from ..repositories import setting_repo
 from ..schemas.demo import ResetResult
@@ -49,6 +50,7 @@ def reset(session: Session) -> ResetResult:
     session.execute(delete(AlertRow))
     session.execute(delete(DispatchOrderRow))
     session.execute(delete(ExcursionRow))
+    session.execute(delete(WriteOffRow))
     session.execute(delete(ReadingRow))
     session.execute(delete(LotRow))
     session.execute(delete(RoomRow))

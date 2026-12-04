@@ -114,6 +114,10 @@ class LotRow(Base):
 
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="IN_STORAGE")
     dispatched_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    # Quarantine. Set when a lot is held for inspection and cleared on release;
+    # the write-off and event logs keep the durable history.
+    hold_reason: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    held_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
 
     room: Mapped["RoomRow"] = relationship(back_populates="lots")
 
@@ -133,6 +137,29 @@ class LotRow(Base):
         # The queue query is "in storage, ordered by remaining life".
         Index("ix_lot_queue", "status", "safe_days_remaining"),
         Index("ix_lot_room_status", "room_id", "status"),
+    )
+
+
+class WriteOffRow(Base):
+    """One write-off event. Append-only: the lot's weight is reduced, but the
+    record of what was discarded and why is never overwritten, so cumulative loss
+    can be recomputed and audited (TASK-30/31)."""
+
+    __tablename__ = "write_off"
+
+    write_off_id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    lot_id: Mapped[str] = mapped_column(
+        ForeignKey("lot.lot_id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    kg: Mapped[int] = mapped_column(Integer, nullable=False)
+    value_dzd: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reason: Mapped[str] = mapped_column(String(200), nullable=False)
+    actor: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("kg > 0", name="ck_writeoff_kg_positive"),
+        CheckConstraint("value_dzd >= 0", name="ck_writeoff_value_non_negative"),
     )
 
 

@@ -41,12 +41,17 @@ npm install && npm run dev
 ## Tests
 
 ```bash
-cd KODIKOS/backend && .venv/bin/python -m pytest
+cd KODIKOS/backend && .venv/bin/python -m pytest   # 236 backend tests
+cd KODIKOS/frontend && npm test                     # 21 frontend tests
 ```
 
-223 tests covering: the no-equipment-control boundary, validated telemetry and the telemetry key, room
-history, the simulated clock, rooms and capacity, persistence across restart, demo reset, and the HTTP
-contract.
+**Backend (236 tests)** covering: the no-equipment-control boundary, validated telemetry and the telemetry key, room
+history, the simulated clock, rooms and capacity, persistence across restart, demo reset, the lot lifecycle
+(hold/release/write-off), and the HTTP contract.
+
+**Frontend (21 tests)** pinning the pure shelf-life math (5-component breakdown, FEFO status policy) and the
+UI→backend contract (the exact order and lot-lifecycle URLs and payloads), so a moved route fails a test
+instead of a demo.
 
 ## Configuration
 

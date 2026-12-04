@@ -18,7 +18,7 @@ export default function QueuePage({
   const [proposeOpen, setProposeOpen] = useState(false);
   const [buyerCode, setBuyerCode] = useState("B-03");
   const [truck, setTruck] = useState("T-01");
-  const [plannedDate, setPlannedDate] = useState("2026-12-05");
+  const [plannedDate, setPlannedDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [reasonOutOrder, setReasonOutOrder] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
