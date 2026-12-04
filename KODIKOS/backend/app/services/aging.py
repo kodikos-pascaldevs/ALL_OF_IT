@@ -10,8 +10,7 @@ when it left, because that is what the certificate records.
 
 There are two entry points and no others:
   * :func:`recompute` - the clock moved, so every stored lot ages.
-  * :func:`apply_room_excursion_penalty` - a room went out of range, so its lots
-    lose life now.
+  * :func:`charge_excursion` - one closed excursion, so its lots lose life once.
 Any other code that writes ``days_in_storage``, ``safe_days_remaining`` or
 ``urgency`` is a bug: two writers drift, and then the queue and the lot detail
 disagree about the same fruit.
@@ -56,25 +55,23 @@ def recompute(session: Session, now: datetime) -> int:
     return changed
 
 
-def apply_room_excursion_penalty(session: Session, room) -> int:
-    """Penalise remaining life for the lots in a room that is out of range.
+def charge_excursion(session: Session, room, penalty_days: float) -> int:
+    """Charge one closed excursion's life loss to the lots in that room.
 
-    NOTE: this charges a penalty per telemetry tick, which over-penalises a long
-    excursion. It is kept from the pre-persistence code so this slice changes the
-    write path only; TASK-14 replaces it with one excursion record plus ageing from
-    the temperature series.
+    Called once per excursion, never per reading. The lots keep the total they have
+    been charged so far, so several excursions add up instead of overwriting.
 
     Returns how many lots changed.
     """
-    temp_excess = max(0.0, room.temp_c - (room.target_temp_c + 1.5))
-    eth_excess = max(0.0, room.ethylene_ppm - room.max_ethylene_ppm)
-    if temp_excess <= 0 and eth_excess <= 0:
+    if penalty_days <= 0:
         return 0
 
-    penalty_tick = round((temp_excess * 0.08) + (eth_excess * 0.03), 2)
     changed = 0
-    for lot in lot_repo.list_by_room(session, room.room_id):
-        lot.excursion_penalty_days = round(lot.excursion_penalty_days + penalty_tick, 2)
+    for lot in lot_repo.list_lots(session):
+        if lot.room_id != room.room_id or lot.status not in AGEING_STATUSES:
+            continue
+
+        lot.excursion_penalty_days = round(lot.excursion_penalty_days + penalty_days, 2)
         lot.safe_days_remaining = compute_safe_days(
             lot.crop,
             lot.intake_quality_score,

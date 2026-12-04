@@ -184,7 +184,7 @@ erDiagram
 | `crop_profile` | `key`, `name`, `t_min`, `t_max`, `rh_min`, `rh_max`, `base_days`, `q10`, `kg_per_m3`, `chilling_sensitive`, `source_note` | `source_note` required; ranges valid; `base_days > 0` |
 | `room` | `id`, `name`, `capacity_m3`, `crop_group`, `status`, `expected_interval_s` | `capacity_m3 > 0`; status `LIVE/STALE/NO_DATA` |
 | `reading` | `id`, `room_id`, `ts`, `temp_c`, `rh`, `ethylene_ppm`, `door_open` | temp −30…80; rh 0…100; unique `(room_id, ts)`; never updated |
-| `excursion` | `id`, `room_id`, `crop_key`, `started_at`, `ended_at`, `peak_temp_c`, `duration_min`, `status` | one open excursion per room at a time |
+| `excursion` | `id`, `room_id`, `crop`, `started_at`, `ended_at`, `peak_temp_c`, `duration_min`, `penalty_days`, `status` | status `OPEN/CLOSED`; at most one `OPEN` per room (partial unique index); a closed row is immutable |
 | `lot` | `id`, `crop_key`, `room_id`, `supplier_code`, `quantity_kg`, `volume_m3`, `value_dzd`, `harvest_date`, `delay_hours`, `intake_score`, `grade`, `start_life_days`, `state`, `version` | `quantity_kg > 0`; state set; `version` for optimistic lock |
 | `lot_event` | `id`, `lot_id`, `ts`, `type`, `actor`, `payload_json`, `prev_hash`, `hash` | append-only; `hash` unique |
 | `dispatch_order` | `id`, `lot_ids_json`, `buyer_code`, `truck`, `planned_date`, `transit_h`, `status`, `proposed_by`, `approved_by`, `approved_at`, `reason_if_out_of_order` | status `PENDING/APPROVED/REJECTED`; approver recorded |

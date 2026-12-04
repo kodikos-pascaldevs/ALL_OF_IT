@@ -33,8 +33,9 @@ from app.db.session import check_database, get_db, get_session_factory
 from app.domain.clock import iso_utc_bound, utc_now_iso
 from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
-from app.repositories import lot_repo, reading_repo, room_repo
+from app.repositories import excursion_repo, lot_repo, reading_repo, room_repo
 from app.schemas.demo import ClockAdvance, ClockState, ResetRequest, ResetResult
+from app.schemas.excursion import ExcursionRecord
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
 from app.schemas.telemetry import ReadingRecord, TelemetryAccepted, TelemetryIn
@@ -333,6 +334,25 @@ def get_room_readings(
         limit=limit,
     )
     return [reading_repo.to_schema(row) for row in rows]
+
+
+@app.get("/api/rooms/{room_id}/excursions", response_model=List[ExcursionRecord])
+def get_room_excursions(
+    room_id: str,
+    limit: int = Query(default=20, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """Recorded out-of-range periods for one room, newest first.
+
+    This is the evidence behind the excursion flag: when it started, how hot it
+    got, how long it lasted and what it charged the lots in the room. An open
+    record has ``ended_at = null`` and ``penalty_days = 0``, because the charge is
+    applied when the event closes.
+    """
+    if room_repo.get_room(db, room_id) is None:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    return [excursion_repo.to_schema(row) for row in excursion_repo.list_for_room(db, room_id, limit)]
 
 
 @app.post("/api/rooms/{room_id}/excursion", response_model=RoomState)

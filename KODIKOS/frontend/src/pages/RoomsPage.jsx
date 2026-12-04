@@ -2,6 +2,7 @@ import { AlertTriangle, DoorOpen, Droplets, Flame, RotateCcw, Thermometer, Wind 
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import RoomHistoryChart from "../components/ui/RoomHistoryChart";
+import RoomExcursionLog from "../components/ui/RoomExcursionLog";
 import { formatTime } from "../utils/formatters";
 
 export default function RoomsPage({
@@ -124,6 +125,7 @@ export default function RoomsPage({
               </div>
 
               <RoomHistoryChart room={room} />
+              <RoomExcursionLog room={room} />
 
               {/* Demo Fault Controls (especially handy for ROOM-2 & ROOM-3 or offline demo) */}
               <div className="mt-4 flex items-center gap-2">

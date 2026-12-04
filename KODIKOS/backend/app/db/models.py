@@ -1,8 +1,8 @@
 """Database tables.
 
-Scope of this slice: ``room``, ``lot``, ``reading`` and ``app_setting``.
-Excursions, orders, certificates and events arrive with the slices that need them,
-so the schema never carries tables nothing writes to.
+Scope of this slice: ``room``, ``lot``, ``reading``, ``excursion`` and
+``app_setting``. Orders, certificates and events arrive with the slices that need
+them, so the schema never carries tables nothing writes to.
 
 Constraints live in the database, not only in Pydantic. A rule that matters
 (positive weight, valid state, known room) must survive a direct SQL insert, a
@@ -22,6 +22,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -169,6 +170,63 @@ class ReadingRow(Base):
         # in SQLite is a unique index, so a second index on the same columns would
         # only cost writes.
         UniqueConstraint("room_id", "ts", name="uq_reading_room_ts"),
+    )
+
+
+class ExcursionRow(Base):
+    """One out-of-range period in one room.
+
+    A boolean flag on the room cannot answer "how long, how hot, and what did it
+    cost". This row can, and it is written once per event rather than once per
+    reading, so a long excursion cannot be charged hundreds of times.
+
+    Closed rows are immutable: the repository can open, extend and close, and
+    nothing else. Editing a closed record would make the cold-chain evidence
+    editable, which defeats the point of keeping it.
+    """
+
+    __tablename__ = "excursion"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("room.room_id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    # The crop the room held when the event started. Kept because the room's crop
+    # can change and a past excursion should still explain the lots it affected.
+    crop: Mapped[str] = mapped_column(String(120), nullable=False)
+
+    started_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    ended_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    peak_temp_c: Mapped[float] = mapped_column(Float, nullable=False)
+    duration_min: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Life charged to the affected lots when the event closed. Stored so the
+    # record explains the queue instead of only implying it.
+    penalty_days: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="OPEN")
+
+    __table_args__ = (
+        CheckConstraint("status IN ('OPEN', 'CLOSED')", name="ck_excursion_status"),
+        CheckConstraint("peak_temp_c >= -30 AND peak_temp_c <= 80", name="ck_excursion_peak_temp"),
+        CheckConstraint("duration_min >= 0", name="ck_excursion_duration"),
+        CheckConstraint("penalty_days >= 0", name="ck_excursion_penalty"),
+        # An open record has no end; a closed one must have both end and duration
+        # consistency, otherwise "closed but still running" becomes representable.
+        CheckConstraint(
+            "(status = 'OPEN' AND ended_at IS NULL) OR (status = 'CLOSED' AND ended_at IS NOT NULL)",
+            name="ck_excursion_end_matches_status",
+        ),
+        # At most one OPEN excursion per room. A partial unique index is the only
+        # way to say that in the database: a plain UNIQUE(room_id, status) would
+        # also forbid a room's second closed record.
+        Index(
+            "uq_excursion_open_room",
+            "room_id",
+            unique=True,
+            sqlite_where=text("status = 'OPEN'"),
+            postgresql_where=text("status = 'OPEN'"),
+        ),
+        # The room screen reads one room's records, newest first.
+        Index("ix_excursion_room_started", "room_id", "started_at"),
     )
 
 

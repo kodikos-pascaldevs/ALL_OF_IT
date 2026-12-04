@@ -160,8 +160,22 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-14 — excursion records
+**Status: API READY · UI READY**
+
+| | |
+|---|---|
+| **Inputs** | No user input. Records are created from readings. Demo only: **Simulate Excursion** opens one, **Reset** closes it. |
+| **Outputs** | Each room card shows an **Excursion log**: start time, status (`OPEN` / `CLOSED`), peak temperature, duration, and the life charged. An open event shows "Open since HH:MM"; a closed one shows "N min · peak X °C · charged ≈Y days". An empty log says **"No excursion recorded since this demo started"** — never "all clear". |
+| **API** | `GET /api/rooms/{room_id}/excursions?limit=1..200` → newest first; each record carries `excursion_id, room_id, crop, started_at, ended_at, peak_temp_c, duration_min, penalty_days, status`. Unknown room → **404**, bad limit → **422**. An open record has `ended_at: null` and `penalty_days: 0`. |
+| **What counts as an excursion** | Temperature more than **1.5 °C above the room target**, ethylene above the room limit, or the door open. One definition shared by the room flag and the record. |
+| **User-visible change** | The excursion banner now has a history behind it. The queue is no longer reduced by a penalty charged on every telemetry tick; **the loss is charged once, when the event closes**, from peak and duration. `duration_min = 0` means "under a minute" and the UI prints `<1 min`. |
+| **Done check** | Verified live: inject → one `OPEN` record; 70 s later it shows `duration_min: 1, peak 11.5`; reset → `CLOSED`, `ended_at` set, `penalty_days: 0.03`. ROOM-1 lots moved from `1.80 / 0.20 / 2.20 / 0.00` to `1.83 / 0.23 / 2.23 / 0.03` — each charged **once**, not once per reading. Demo reset clears the log. |
+
+---
+
 ### Slice 2 — `T12–T16` Telemetry, history, excursion records, stale sensor
-**Status: PARTIAL — T12 done. T13 (history endpoint), T14 (excursion records), T15 (stale), T16 (alerts) pending.**
+**Status: PARTIAL — T12, T13, T14 done. T15 (stale sensor) and T16 (alerts) pending.**
 
 | | |
 |---|---|
@@ -300,4 +314,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-10 | Demo reset: one transaction restores the seed and today's clock; wrong confirmation is refused. |
 | 2026-12-04 | TASK-12 | Telemetry ingest + `reading` table; machine key; every error is now `{code, detail}`. |
 | 2026-12-04 | TASK-13 | Reading history: `GET /rooms/{id}/readings`; each room card gains a 24 h temperature chart; seeded backfill labelled `SIMULATOR`. |
+| 2026-12-04 | TASK-14 | Excursion records: `GET /rooms/{id}/excursions`, open/close lifecycle, one life charge per event instead of per reading; each room card gains an excursion log. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

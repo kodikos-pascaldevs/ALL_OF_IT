@@ -16,9 +16,10 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from ..domain.clock import utc_now_iso
+from ..domain.excursion import is_out_of_range
 from ..repositories import reading_repo, room_repo
 from ..schemas.telemetry import ReadingRecord, TelemetryIn
-from . import aging
+from . import excursion as excursion_service
 
 # Which path produced a reading. Enforced by a CHECK constraint in the database.
 SOURCES = ("SIMULATOR", "MQTT", "HTTP")
@@ -26,9 +27,6 @@ SOURCES = ("SIMULATOR", "MQTT", "HTTP")
 # Until TASK-15 (stale detection) the only thing we can say about a room that has
 # just produced a reading is that it is live.
 ROOM_STATUS_LIVE = "LIVE"
-
-# Temperature above the target by this much is an excursion.
-EXCURSION_MARGIN_C = 1.5
 
 
 class UnknownRoom(LookupError):
@@ -79,14 +77,25 @@ def ingest(session: Session, payload: TelemetryIn, source: str) -> Ingestion:
     room.humidity_pct = payload.humidity_pct
     room.ethylene_ppm = payload.ethylene_ppm
     room.door_open = payload.door_open
-    room.excursion_active = (
-        payload.temp_c > room.target_temp_c + EXCURSION_MARGIN_C
-        or payload.ethylene_ppm > room.max_ethylene_ppm
-        or payload.door_open
+    room.excursion_active = is_out_of_range(
+        temp_c=payload.temp_c,
+        ethylene_ppm=payload.ethylene_ppm,
+        door_open=payload.door_open,
+        target_temp_c=room.target_temp_c,
+        max_ethylene_ppm=room.max_ethylene_ppm,
     )
     room.last_updated = ts
 
-    aging.apply_room_excursion_penalty(session, room)
+    # One record per out-of-range period, with its peak and duration. The life
+    # charge happens when the event closes, not here.
+    excursion_service.evaluate(
+        session,
+        room,
+        ts=ts,
+        temp_c=payload.temp_c,
+        ethylene_ppm=payload.ethylene_ppm,
+        door_open=payload.door_open,
+    )
     session.flush()
 
     return Ingestion(reading=reading_repo.to_schema(row), room_status=ROOM_STATUS_LIVE)
