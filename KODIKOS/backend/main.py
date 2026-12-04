@@ -16,7 +16,7 @@ import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
@@ -30,10 +30,12 @@ from app.core.security import require_telemetry_key
 from app.db import seed
 from app.db.bootstrap import prepare_database
 from app.db.session import check_database, get_db, get_session_factory
+from app.domain import alerts as alert_rules
 from app.domain.clock import iso_utc_bound, utc_now, utc_now_iso
 from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
-from app.repositories import excursion_repo, lot_repo, reading_repo, room_repo
+from app.repositories import alert_repo, excursion_repo, lot_repo, reading_repo, room_repo
+from app.schemas.alert import AlertAck, AlertRecord
 from app.schemas.demo import (
     ClockAdvance,
     ClockState,
@@ -46,6 +48,7 @@ from app.schemas.excursion import ExcursionRecord
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
 from app.schemas.telemetry import ReadingRecord, TelemetryAccepted, TelemetryIn
+from app.services import alerts as alert_service
 from app.services import clock as clock_service
 from app.services import demo as demo_service
 from app.services import freshness as freshness_service
@@ -424,6 +427,56 @@ def reset_room(room_id: str, db: Session = Depends(get_db)):
     )
     db.commit()
     return room_repo.to_schema(room)
+
+
+@app.get("/api/alerts", response_model=List[AlertRecord])
+def get_alerts(
+    status: Literal["open", "acknowledged", "closed", "all"] = "open",
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+):
+    """The alert log, materialised from room state on read.
+
+    Listing repairs the log before returning it: a stale sensor nobody has looked
+    at yet still has an alert, and a recovered room's stale alert is already
+    closed. That is why a read may write - the alternative is a background sweep
+    that may never have run, and an alert log that is quietly out of date.
+    """
+    if alert_service.reconcile(db):
+        db.commit()
+
+    wanted = {
+        "open": alert_rules.OPEN,
+        "acknowledged": alert_rules.ACKNOWLEDGED,
+        "closed": alert_rules.CLOSED,
+        "all": None,
+    }[status]
+    moment = utc_now()
+    return [
+        alert_repo.to_schema(row, moment)
+        for row in alert_repo.list_alerts(db, status=wanted, limit=limit)
+    ]
+
+
+@app.post("/api/alerts/{alert_id}/ack", response_model=AlertRecord)
+def acknowledge_alert(alert_id: int, payload: AlertAck, db: Session = Depends(get_db)):
+    """Record who acknowledged an alert, once.
+
+    A second acknowledgement is refused rather than overwriting the first person's
+    name: the log answers "who took responsibility", and that answer must not
+    change after the fact.
+    """
+    try:
+        row = alert_service.acknowledge(db, alert_id, payload.actor)
+        db.commit()
+    except alert_service.AlertNotFound:
+        raise HTTPException(status_code=404, detail="Alert not found") from None
+    except alert_service.AlertNotOpen as exc:
+        raise HTTPException(
+            status_code=409,
+            detail=f"This alert is already {exc.status.lower()}.",
+        ) from None
+    return alert_repo.to_schema(row, utc_now())
 
 
 @app.get("/api/dispatch-queue", response_model=List[LotRecord])

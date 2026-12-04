@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..db.models import SettingRow
 
-SCHEMA_VERSION = "7"
+SCHEMA_VERSION = "8"
 KEY_SCHEMA_VERSION = "schema_version"
 KEY_DEMO_SEED = "demo_seed"
 KEY_CLOCK_OFFSET = "clock_offset_hours"

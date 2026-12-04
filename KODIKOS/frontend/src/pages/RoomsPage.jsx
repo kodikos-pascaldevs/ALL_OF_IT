@@ -3,6 +3,7 @@ import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import RoomHistoryChart from "../components/ui/RoomHistoryChart";
 import RoomExcursionLog from "../components/ui/RoomExcursionLog";
+import AlertLog from "../components/ui/AlertLog";
 import { formatAge, formatTime } from "../utils/formatters";
 
 export default function RoomsPage({
@@ -44,6 +45,8 @@ export default function RoomsPage({
           {feedPaused ? "Resume sensor feed" : "Pause sensor feed (demo)"}
         </button>
       </div>
+      <AlertLog />
+
       {alertedRooms.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4">
           <div className="flex items-start gap-3">

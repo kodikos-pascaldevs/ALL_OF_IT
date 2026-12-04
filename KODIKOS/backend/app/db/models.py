@@ -238,6 +238,80 @@ class ExcursionRow(Base):
     )
 
 
+class AlertRow(Base):
+    """An operator-facing alert raised from room state.
+
+    An excursion or a dead sensor is a fact; an alert is the request for a human
+    to look at it. ``recommended_action`` is an instruction to a person, never a
+    control command: the product tells someone what to inspect, it never actuates
+    equipment (FR-11).
+
+    ``subject_ref`` identifies what the alert is about - ``"stale"`` for a room,
+    ``"excursion:<id>"`` for one event. That is what lets one acknowledged
+    excursion be closed for good while the next excursion still raises its own
+    alert, instead of being silenced by the previous acknowledgement.
+    """
+
+    __tablename__ = "alert"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    room_id: Mapped[str] = mapped_column(
+        ForeignKey("room.room_id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    subject_ref: Mapped[str] = mapped_column(String(48), nullable=False)
+
+    message: Mapped[str] = mapped_column(String(200), nullable=False)
+    recommended_action: Mapped[str] = mapped_column(String(120), nullable=False)
+    opened_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="OPEN")
+
+    acknowledged_by: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    acknowledged_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    closed_at: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    close_reason: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('STALE_SENSOR', 'EXCURSION')", name="ck_alert_kind"),
+        CheckConstraint(
+            "status IN ('OPEN', 'ACKNOWLEDGED', 'CLOSED')", name="ck_alert_status"
+        ),
+        # An acknowledgement is one fact: who and when, or neither.
+        CheckConstraint(
+            "(acknowledged_by IS NULL AND acknowledged_at IS NULL) OR "
+            "(acknowledged_by IS NOT NULL AND acknowledged_at IS NOT NULL)",
+            name="ck_alert_ack_pair",
+        ),
+        CheckConstraint(
+            "status <> 'ACKNOWLEDGED' OR acknowledged_at IS NOT NULL",
+            name="ck_alert_ack_required",
+        ),
+        CheckConstraint(
+            "status <> 'OPEN' OR acknowledged_at IS NULL",
+            name="ck_alert_open_unacked",
+        ),
+        CheckConstraint(
+            "(status = 'CLOSED' AND closed_at IS NOT NULL) OR "
+            "(status <> 'CLOSED' AND closed_at IS NULL)",
+            name="ck_alert_closed_matches_status",
+        ),
+        # At most one live alert per (room, kind, subject). A new excursion has a
+        # new subject_ref, so it is not blocked by the previous acknowledgement;
+        # a repeated reconciliation of the same condition is.
+        Index(
+            "uq_alert_live_subject",
+            "room_id",
+            "kind",
+            "subject_ref",
+            unique=True,
+            sqlite_where=text("status <> 'CLOSED'"),
+            postgresql_where=text("status <> 'CLOSED'"),
+        ),
+        # The list query is "alerts in this state, newest first".
+        Index("ix_alert_status_opened", "status", "opened_at"),
+    )
+
+
 class SettingRow(Base):
     """Key/value settings that must survive a restart: schema version, demo seed, clock."""
 

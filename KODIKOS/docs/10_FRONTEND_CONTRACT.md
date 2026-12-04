@@ -188,8 +188,23 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-16 — alert log, acknowledgement and escalation
+**Status: API READY · UI READY**
+
+| | |
+|---|---|
+| **Inputs** | **Acknowledge** on an alert (records the operator name; until hosted auth lands the UI sends a demo supervisor name). Demo only: pause the feed or inject an excursion to raise an alert. |
+| **Outputs** | An **Alerts** panel on the Rooms screen: open count, and one row per alert with kind (`SENSOR STALE` / `EXCURSION`), room, message, age ("2 min ago"), the **recommended action**, an **ESCALATED** badge once it waits too long, and an **Acknowledge** button. Empty state: *"No open alerts. A silent sensor or an excursion will appear here for someone to acknowledge."* |
+| **API** | `GET /api/alerts?status=open|acknowledged|closed|all&limit=1..200` → newest first; each record carries `alert_id, room_id, kind, subject_ref, message, recommended_action, opened_at, status, acknowledged_by, acknowledged_at, closed_at, close_reason, age_s, escalated, escalation_due_at`. `POST /api/alerts/{id}/ack {actor}` → records who/when; a second ack is **409**, a blank name is **422**, an unknown id is **404**. |
+| **Lifecycle** | `OPEN → ACKNOWLEDGED` (a human takes responsibility, once) and `OPEN/ACKNOWLEDGED → CLOSED` (condition over). A **stale-sensor** alert auto-closes when the room reports again; an **excursion** alert stays `OPEN` until acknowledged even after the room recovers (FR-10). `subject_ref` (`stale` / `excursion:<id>`) means acknowledging one excursion does not silence the next. |
+| **Escalation** | An unacknowledged alert escalates after **10 real minutes**, derived from `opened_at` and the clock, never stored. Measured on wall time, not the demo's simulated storage clock. |
+| **User-visible change** | A dead sensor or an excursion no longer only turns a card amber; it opens a named, timestamped alert with an action for a person, and escalates if nobody responds. Nothing in the panel controls equipment — the action is advice. |
+| **Done check** | Verified live: pause → 3 `SENSOR STALE` alerts; ack #1 → `ACKNOWLEDGED` by "Amina K.", a second ack **409**, a blank name **422**; backdate #2 → **ESCALATED** badge; resume → all stale alerts `CLOSED` (*"Room is reporting again"*); inject → one `EXCURSION` alert with peak and action. Demo reset clears the log. |
+
+---
+
 ### Slice 2 — `T12–T16` Telemetry, history, excursion records, stale sensor
-**Status: PARTIAL — T12, T13, T14, T15 done. T16 (alerts) pending.**
+**Status: COMPLETE — T12, T13, T14, T15, T16 done.**
 
 | | |
 |---|---|
@@ -330,4 +345,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-13 | Reading history: `GET /rooms/{id}/readings`; each room card gains a 24 h temperature chart; seeded backfill labelled `SIMULATOR`. |
 | 2026-12-04 | TASK-14 | Excursion records: `GET /rooms/{id}/excursions`, open/close lifecycle, one life charge per event instead of per reading; each room card gains an excursion log. |
 | 2026-12-04 | TASK-15 | Stale sensor: rooms report `LIVE`/`STALE`/`NO_DATA` derived from the last reading; stale lots are `estimate_unconfirmed`; demo can pause the feed. |
+| 2026-12-04 | TASK-16 | Alert log: `GET /alerts`, `POST /alerts/{id}/ack`; stale alerts auto-close on recovery, excursion alerts stay open until acked; derived escalation after 10 min; Alerts panel on Rooms. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

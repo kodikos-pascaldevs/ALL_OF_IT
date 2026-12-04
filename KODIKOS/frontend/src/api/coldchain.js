@@ -64,3 +64,13 @@ export async function fetchBenchmark() {
   const { data } = await client.get("/api/benchmark");
   return data;
 }
+
+export async function fetchAlerts({ status = "open", limit = 50 } = {}) {
+  const { data } = await client.get("/api/alerts", { params: { status, limit } });
+  return data;
+}
+
+export async function acknowledgeAlert(alertId, actor) {
+  const { data } = await client.post(`/api/alerts/${alertId}/ack`, { actor });
+  return data;
+}
