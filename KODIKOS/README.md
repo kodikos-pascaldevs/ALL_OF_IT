@@ -42,7 +42,7 @@ npm install && npm run dev
 cd KODIKOS/backend && .venv/bin/python -m pytest
 ```
 
-157 tests covering: the no-equipment-control boundary, validated telemetry and the telemetry key, room
+173 tests covering: the no-equipment-control boundary, validated telemetry and the telemetry key, room
 history, the simulated clock, rooms and capacity, persistence across restart, demo reset, and the HTTP
 contract.
 

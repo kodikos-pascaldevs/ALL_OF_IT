@@ -37,3 +37,6 @@ class LotRecord(BaseModel):
     urgency: str  # CRITICAL, WARNING, SAFE
     status: str   # IN_STORAGE, DISPATCHED
     dispatched_at: Optional[str] = None
+    # True when the room that holds this lot stopped reporting, so the life
+    # estimate is the last known one and may have drifted. Derived on read.
+    estimate_unconfirmed: bool = False

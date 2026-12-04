@@ -18,6 +18,7 @@ export default function App() {
     error,
     handleExcursion,
     handleReset,
+    handleFeed,
     handleCreateLot,
     handleDispatchLot,
   } = useColdChain();
@@ -48,8 +49,10 @@ export default function App() {
             {activeTab === "rooms" && (
               <RoomsPage
                 rooms={rooms}
+                health={health}
                 onExcursion={handleExcursion}
                 onReset={handleReset}
+                onFeed={handleFeed}
                 onGoToDispatch={() => setActiveTab("dispatch")}
               />
             )}

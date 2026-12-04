@@ -30,17 +30,25 @@ from app.core.security import require_telemetry_key
 from app.db import seed
 from app.db.bootstrap import prepare_database
 from app.db.session import check_database, get_db, get_session_factory
-from app.domain.clock import iso_utc_bound, utc_now_iso
+from app.domain.clock import iso_utc_bound, utc_now, utc_now_iso
 from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
 from app.repositories import excursion_repo, lot_repo, reading_repo, room_repo
-from app.schemas.demo import ClockAdvance, ClockState, ResetRequest, ResetResult
+from app.schemas.demo import (
+    ClockAdvance,
+    ClockState,
+    FeedState,
+    FeedStatus,
+    ResetRequest,
+    ResetResult,
+)
 from app.schemas.excursion import ExcursionRecord
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
 from app.schemas.telemetry import ReadingRecord, TelemetryAccepted, TelemetryIn
 from app.services import clock as clock_service
 from app.services import demo as demo_service
+from app.services import freshness as freshness_service
 from app.services import occupancy as occupancy_service
 from app.services import telemetry as telemetry_service
 from app.telemetry.mqtt_bridge import MqttBridge
@@ -142,6 +150,12 @@ async def simulator_loop() -> None:
         now_ts = time.time()
         session = get_session_factory()()
         try:
+            # Demo fault injection: a paused feed stops writing, which is how a
+            # dead sensor is demonstrated. The loop stays alive so resuming is
+            # instant.
+            if demo_service.feed_paused(session):
+                continue
+
             for room in room_repo.list_rooms(session):
                 # A live sensor owns ROOM-1 while it is sending.
                 if room.room_id == "ROOM-1" and (now_ts - last_sensor_seen) < 8.0:
@@ -235,11 +249,12 @@ async def validation_error_handler(request, exc: RequestValidationError):
 # Routes
 # ---------------------------------------------------------------------------
 @app.get("/api/health")
-def health():
+def health(db: Session = Depends(get_db)):
     return {
         "status": "ok",
         "telemetry_source": settings.telemetry_source,
         "telemetry_writes": "enabled" if settings.telemetry_writes_enabled else "disabled",
+        "simulator_paused": demo_service.feed_paused(db),
         "mqtt_connected": mqtt_bridge.connected if mqtt_bridge is not None else False,
         "wokwi_live": (time.time() - last_sensor_seen) < 8.0,
         "database": "ok" if check_database() else "error",
@@ -277,12 +292,14 @@ def ingest_telemetry(
 
 @app.get("/api/rooms", response_model=List[RoomView])
 def get_rooms(db: Session = Depends(get_db)):
-    """Rooms with capacity and derived occupancy.
+    """Rooms with capacity, derived occupancy and freshness.
 
     Occupancy is computed from the lots in storage on every read, so it can never
-    disagree with the lots the queue shows.
+    disagree with the lots the queue shows. Freshness is computed from the last
+    reading and the clock, so it cannot go stale itself.
     """
     views: List[RoomView] = []
+    moment = utc_now()
     for row in room_repo.list_rooms(db):
         occupancy = occupancy_service.for_room(db, row.room_id, row.capacity_m3)
         views.append(
@@ -291,6 +308,7 @@ def get_rooms(db: Session = Depends(get_db)):
                 used_m3=occupancy.used_m3,
                 available_m3=occupancy.available_m3,
                 occupancy_pct=occupancy.occupancy_pct,
+                freshness=freshness_service.for_room(row, moment),
             )
         )
     return views
@@ -410,12 +428,20 @@ def reset_room(room_id: str, db: Session = Depends(get_db)):
 
 @app.get("/api/dispatch-queue", response_model=List[LotRecord])
 def get_dispatch_queue(db: Session = Depends(get_db)):
-    return [lot_repo.to_schema(row) for row in lot_repo.list_in_storage(db)]
+    stale = freshness_service.stale_room_ids(db)
+    return [
+        lot_repo.to_schema(row, estimate_unconfirmed=row.room_id in stale)
+        for row in lot_repo.list_in_storage(db)
+    ]
 
 
 @app.get("/api/lots", response_model=List[LotRecord])
 def get_all_lots(db: Session = Depends(get_db)):
-    return [lot_repo.to_schema(row) for row in lot_repo.list_lots(db)]
+    stale = freshness_service.stale_room_ids(db)
+    return [
+        lot_repo.to_schema(row, estimate_unconfirmed=row.room_id in stale)
+        for row in lot_repo.list_lots(db)
+    ]
 
 
 @app.post("/api/lots", response_model=LotRecord)
@@ -457,10 +483,11 @@ def dispatch_lot(lot_id: str, db: Session = Depends(get_db)):
 
     lot_repo.mark_dispatched(db, row, utc_now_iso())
     db.commit()
+    stale = freshness_service.stale_room_ids(db)
     return {
         "message": f"Dispatch order generated for {row.lot_id}",
         "certificate_id": f"CERT-DZ-{row.lot_id}",
-        "lot": lot_repo.to_schema(row),
+        "lot": lot_repo.to_schema(row, estimate_unconfirmed=row.room_id in stale),
     }
 
 
@@ -506,12 +533,33 @@ def advance_demo_clock(payload: ClockAdvance, db: Session = Depends(get_db)):
     return result
 
 
+@app.post("/api/demo/feed", response_model=FeedStatus)
+def set_demo_feed(payload: FeedState, db: Session = Depends(get_db)):
+    """DEMO ONLY: pause or resume the simulated sensor feed.
+
+    A sensor that dies is the failure this product exists to notice, and it cannot
+    be demonstrated while the simulator keeps writing. This pauses *readings*, not
+    equipment: no setpoint, relay or command is involved.
+    """
+    try:
+        demo_service.set_feed_paused(db, payload.paused)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return FeedStatus(
+        paused=payload.paused,
+        message="Simulated feed paused." if payload.paused else "Simulated feed resumed.",
+    )
+
+
 @app.post("/api/demo/reset", response_model=ResetResult)
 def reset_demo(payload: ResetRequest, db: Session = Depends(get_db)):
     """DEMO ONLY: restore the seed data and return the clock to today.
 
     Destructive, so it requires the operator to type the confirmation word. A
     reset is one transaction: either the whole seed comes back or nothing changes.
+    A reset also resumes a paused feed, because a reset means "working demo".
     """
     if payload.confirm != demo_service.CONFIRMATION:
         raise HTTPException(

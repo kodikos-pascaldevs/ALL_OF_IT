@@ -33,6 +33,11 @@ export async function triggerRoomExcursion(roomId) {
   return data;
 }
 
+export async function setFeedPaused(paused) {
+  const { data } = await client.post("/api/demo/feed", { paused });
+  return data;
+}
+
 export async function resetRoom(roomId) {
   const { data } = await client.post(`/api/rooms/${roomId}/reset`);
   return data;

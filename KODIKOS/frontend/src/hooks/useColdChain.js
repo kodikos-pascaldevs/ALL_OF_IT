@@ -7,6 +7,7 @@ import {
   fetchHealth,
   fetchRooms,
   resetRoom,
+  setFeedPaused,
   triggerRoomExcursion,
 } from "../api/coldchain";
 
@@ -62,6 +63,11 @@ export function useColdChain(pollMs = 2500) {
     await refreshAll();
   };
 
+  const handleFeed = async (paused) => {
+    await setFeedPaused(paused);
+    await refreshAll();
+  };
+
   const handleCreateLot = async (payload) => {
     const lot = await createLot(payload);
     await refreshAll();
@@ -84,6 +90,7 @@ export function useColdChain(pollMs = 2500) {
     refreshAll,
     handleExcursion,
     handleReset,
+    handleFeed,
     handleCreateLot,
     handleDispatchLot,
   };

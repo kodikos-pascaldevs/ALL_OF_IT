@@ -34,3 +34,19 @@ class ResetResult(BaseModel):
     rooms_created: int
     lots_created: int
     clock_offset_hours: float
+
+
+class FeedState(BaseModel):
+    """Pause or resume the simulated sensor feed.
+
+    Exists so staleness can be demonstrated without touching hardware: a cold
+    room's sensor dying is the failure this product must notice. It pauses
+    *readings*, not equipment - there is no equipment control path.
+    """
+
+    paused: bool
+
+
+class FeedStatus(BaseModel):
+    paused: bool
+    message: str

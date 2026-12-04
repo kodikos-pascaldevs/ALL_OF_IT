@@ -18,7 +18,7 @@ from ..schemas.lot import LotRecord
 _LOT_NUMBER = re.compile(r"^LOT-(\d+)$")
 
 
-def to_schema(row: LotRow) -> LotRecord:
+def to_schema(row: LotRow, *, estimate_unconfirmed: bool = False) -> LotRecord:
     return LotRecord(
         lot_id=row.lot_id,
         crop=row.crop,
@@ -36,6 +36,7 @@ def to_schema(row: LotRow) -> LotRecord:
         urgency=row.urgency,
         status=row.status,
         dispatched_at=row.dispatched_at,
+        estimate_unconfirmed=estimate_unconfirmed,
     )
 
 

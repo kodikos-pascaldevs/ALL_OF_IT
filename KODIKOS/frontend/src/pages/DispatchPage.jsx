@@ -146,6 +146,11 @@ export default function DispatchPage({ queue, onDispatchLot }) {
                             -{lot.excursion_penalty_days}d excursion penalty
                           </p>
                         )}
+                        {lot.estimate_unconfirmed && (
+                          <p className="text-[11px] text-amber-400/90">
+                            estimate unconfirmed · room silent
+                          </p>
+                        )}
                       </td>
                       <td className="px-5 py-3.5">
                         <button

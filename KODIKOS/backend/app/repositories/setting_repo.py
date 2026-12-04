@@ -8,10 +8,14 @@ from sqlalchemy.orm import Session
 
 from ..db.models import SettingRow
 
-SCHEMA_VERSION = "6"
+SCHEMA_VERSION = "7"
 KEY_SCHEMA_VERSION = "schema_version"
 KEY_DEMO_SEED = "demo_seed"
 KEY_CLOCK_OFFSET = "clock_offset_hours"
+# Demo fault injection: when "1", the simulated feed stops writing so staleness
+# is demonstrable. Stored, not held in memory, so it cannot leak between requests
+# or tests, and a restart does not silently un-pause a demo someone paused.
+KEY_FEED_PAUSED = "feed_paused"
 
 
 def get(session: Session, key: str) -> Optional[str]:

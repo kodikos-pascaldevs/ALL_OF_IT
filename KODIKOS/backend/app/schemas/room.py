@@ -6,6 +6,8 @@ field: SmartStock is decision support and must never control equipment.
 
 from __future__ import annotations
 
+from typing import Optional
+
 from pydantic import BaseModel, Field
 
 
@@ -25,6 +27,7 @@ class RoomState(BaseModel):
     door_open: bool
     excursion_active: bool = False
     last_updated: str
+    expected_interval_s: int = Field(default=15, gt=0, le=3600)
     capacity_m3: float = Field(gt=0)
 
 
@@ -38,6 +41,12 @@ class RoomView(RoomState):
     used_m3: float = 0.0
     available_m3: float = 0.0
     occupancy_pct: float = 0.0
+
+    # Derived on every read from ``last_updated`` and the clock, never stored.
+    status: str = "LIVE"  # LIVE, STALE, NO_DATA
+    stale_for_s: Optional[int] = None
+    stale_after_s: int = 45
+    recommended_action: Optional[str] = None
 
 
 class RoomCreate(BaseModel):

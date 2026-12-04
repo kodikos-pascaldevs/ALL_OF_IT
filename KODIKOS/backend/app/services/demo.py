@@ -23,6 +23,16 @@ from ..schemas.demo import ResetResult
 CONFIRMATION = "RESET"
 
 
+def feed_paused(session: Session) -> bool:
+    """True when the demo's simulated feed is paused."""
+    return setting_repo.get(session, setting_repo.KEY_FEED_PAUSED) == "1"
+
+
+def set_feed_paused(session: Session, paused: bool) -> None:
+    """Pause or resume the simulated feed. Caller commits."""
+    setting_repo.put(session, setting_repo.KEY_FEED_PAUSED, "1" if paused else "0")
+
+
 def reset(session: Session) -> ResetResult:
     """Delete the demo data and reseed. Caller commits."""
     # Children before parents: excursion -> room, reading -> room and lot -> room

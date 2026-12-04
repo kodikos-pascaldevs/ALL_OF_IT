@@ -3,12 +3,14 @@ import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import RoomHistoryChart from "../components/ui/RoomHistoryChart";
 import RoomExcursionLog from "../components/ui/RoomExcursionLog";
-import { formatTime } from "../utils/formatters";
+import { formatAge, formatTime } from "../utils/formatters";
 
 export default function RoomsPage({
   rooms,
+  health,
   onExcursion,
   onReset,
+  onFeed,
   onGoToDispatch,
 }) {
   if (!rooms.length) {
@@ -20,9 +22,28 @@ export default function RoomsPage({
   }
 
   const alertedRooms = rooms.filter((r) => r.excursion_active);
+  const feedPaused = Boolean(health?.simulator_paused);
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2">
+        <p className="text-xs text-slate-400">
+          <span className="font-semibold text-slate-200">Sensor feed</span>{" "}
+          {feedPaused
+            ? `paused — rooms go stale after ${rooms[0]?.stale_after_s ?? 45} s without a reading`
+            : "running"}
+        </p>
+        <button
+          onClick={() => onFeed(!feedPaused)}
+          className={`rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+            feedPaused
+              ? "bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+              : "bg-slate-800 text-slate-200 hover:bg-slate-700"
+          }`}
+        >
+          {feedPaused ? "Resume sensor feed" : "Pause sensor feed (demo)"}
+        </button>
+      </div>
       {alertedRooms.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4">
           <div className="flex items-start gap-3">
@@ -55,11 +76,33 @@ export default function RoomsPage({
         {rooms.map((room) => {
           const isHot = room.temp_c > room.target_temp_c + 1.5;
           const isEthHigh = room.ethylene_ppm > room.max_ethylene_ppm;
+          const isStale = room.status === "STALE";
+          const noData = room.status === "NO_DATA";
+          const badgeVariant = room.excursion_active
+            ? "critical"
+            : isStale
+            ? "warning"
+            : noData
+            ? "neutral"
+            : "safe";
+          const badgeLabel = room.excursion_active
+            ? "EXCURSION"
+            : isStale
+            ? "STALE"
+            : noData
+            ? "NO DATA"
+            : "OPTIMAL";
 
           return (
             <Card
               key={room.room_id}
-              className={room.excursion_active ? "border-rose-500/50" : ""}
+              className={
+                room.excursion_active
+                  ? "border-rose-500/50"
+                  : isStale
+                  ? "border-amber-500/50"
+                  : ""
+              }
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -74,10 +117,15 @@ export default function RoomsPage({
                   <h3 className="mt-1 text-base font-bold text-white">{room.name}</h3>
                   <p className="text-xs text-slate-400">{room.crop}</p>
                 </div>
-                <Badge variant={room.excursion_active ? "critical" : "safe"}>
-                  {room.excursion_active ? "EXCURSION" : "OPTIMAL"}
-                </Badge>
+                <Badge variant={badgeVariant}>{badgeLabel}</Badge>
               </div>
+
+              {isStale && (
+                <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
+                  No reading for {formatAge(room.stale_for_s)} · {room.recommended_action}.
+                  The values below are the last known reading.
+                </p>
+              )}
 
               {/* Telemetry Grid */}
               <div className="mt-5 grid grid-cols-2 gap-3">

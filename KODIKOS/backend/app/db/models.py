@@ -58,6 +58,10 @@ class RoomRow(Base):
     excursion_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_updated: Mapped[str] = mapped_column(String(40), nullable=False)
 
+    # How often this room is supposed to report. Staleness is judged against it,
+    # so a 5 s simulator and a 30 s battery sensor are not held to the same clock.
+    expected_interval_s: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
+
     capacity_m3: Mapped[float] = mapped_column(Float, nullable=False)
 
     # A relationship, not just a foreign key, so the unit of work inserts rooms
@@ -73,6 +77,10 @@ class RoomRow(Base):
         CheckConstraint("target_temp_c >= -30 AND target_temp_c <= 30", name="ck_room_target_temp"),
         CheckConstraint("ethylene_ppm >= 0", name="ck_room_ethylene"),
         CheckConstraint("max_ethylene_ppm >= 0", name="ck_room_max_ethylene"),
+        CheckConstraint(
+            "expected_interval_s > 0 AND expected_interval_s <= 3600",
+            name="ck_room_expected_interval",
+        ),
     )
 
 

@@ -51,17 +51,23 @@ export default function Navbar({ activeTab, onTabChange, health, criticalCount }
         </nav>
 
         <div className="flex items-center gap-2">
-          <Badge variant={health?.wokwi_live ? "safe" : "warning"}>
-            {health?.wokwi_live ? (
-              <>
-                <Wifi className="h-3.5 w-3.5" /> Wokwi ESP32 Live
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5" /> Simulator Mode
-              </>
-            )}
-          </Badge>
+          {health?.simulator_paused ? (
+            <Badge variant="critical">
+              <WifiOff className="h-3.5 w-3.5" /> Feed Paused
+            </Badge>
+          ) : (
+            <Badge variant={health?.wokwi_live ? "safe" : "warning"}>
+              {health?.wokwi_live ? (
+                <>
+                  <Wifi className="h-3.5 w-3.5" /> Wokwi ESP32 Live
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3.5 w-3.5" /> Simulator Mode
+                </>
+              )}
+            </Badge>
+          )}
         </div>
       </div>
     </header>

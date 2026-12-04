@@ -174,8 +174,22 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-15 — stale sensor
+**Status: API READY · UI READY**
+
+| | |
+|---|---|
+| **Inputs** | No user input. Demo only: **Pause sensor feed (demo)** / **Resume sensor feed** on the Rooms screen. |
+| **Outputs** | A room is **`LIVE`**, **`STALE`** or **`NO_DATA`**, computed on every read from the last reading and the clock — never stored. A stale room shows an amber **`STALE`** badge, an amber card border and *"No reading for N min · Inspect room and sensor. The values below are the last known reading."* The navbar shows a rose **Feed Paused** badge while the demo feed is stopped. |
+| **API** | `GET /api/rooms` gains `status` (`LIVE`/`STALE`/`NO_DATA`), `stale_for_s`, `stale_after_s`, `expected_interval_s`, `recommended_action`. `GET /api/lots` and `GET /api/dispatch-queue` gain `estimate_unconfirmed: bool` — true for every lot in a stale room. `POST /api/demo/feed {paused: bool}` pauses/resumes the simulated feed; `GET /api/health` gains `simulator_paused`. |
+| **The rule** | A room is stale only after **three missed reporting slots** (`stale_after_s = expected_interval_s × 3`, default `15 × 3 = 45 s`), so one late packet is not an alarm. A negative age (clock moved backwards) is clamped to zero. `NO_DATA` (never reported) is **not** the same as `STALE`. |
+| **User-visible change** | A dead sensor no longer shows a green `OPTIMAL` badge with its last temperature forever. The room says it is stale, names the action, and every lot it holds is flagged **"estimate unconfirmed · room silent"** in the dispatch queue. A demo reset resumes a paused feed. |
+| **Done check** | Verified live: pause → after 58 s all three rooms `STALE` (`stale_for_s` ≥ 45), navbar **Feed Paused**, each card prints *"No reading for N min · Inspect room and sensor"*, 9 of 9 queue lots `estimate_unconfirmed`. Resume → all `LIVE` within one interval, 0 unconfirmed. Reset resumes a paused feed. |
+
+---
+
 ### Slice 2 — `T12–T16` Telemetry, history, excursion records, stale sensor
-**Status: PARTIAL — T12, T13, T14 done. T15 (stale sensor) and T16 (alerts) pending.**
+**Status: PARTIAL — T12, T13, T14, T15 done. T16 (alerts) pending.**
 
 | | |
 |---|---|
@@ -315,4 +329,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-12 | Telemetry ingest + `reading` table; machine key; every error is now `{code, detail}`. |
 | 2026-12-04 | TASK-13 | Reading history: `GET /rooms/{id}/readings`; each room card gains a 24 h temperature chart; seeded backfill labelled `SIMULATOR`. |
 | 2026-12-04 | TASK-14 | Excursion records: `GET /rooms/{id}/excursions`, open/close lifecycle, one life charge per event instead of per reading; each room card gains an excursion log. |
+| 2026-12-04 | TASK-15 | Stale sensor: rooms report `LIVE`/`STALE`/`NO_DATA` derived from the last reading; stale lots are `estimate_unconfirmed`; demo can pause the feed. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |
