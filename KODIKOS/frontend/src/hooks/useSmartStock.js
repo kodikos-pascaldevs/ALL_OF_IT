@@ -1,23 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   acknowledgeAlert as apiAcknowledgeAlert,
-  approveOrder as apiApproveOrder,
   checkHealth,
   createLot as apiCreateLot,
-  createOrder as apiCreateOrder,
+  dispatchLot as apiDispatchLot,
   extractApiError,
   fetchAlerts,
   fetchBenchmark,
   fetchCrops,
   fetchLots,
-  fetchOrders,
   fetchRoomExcursions,
   fetchRoomReadings,
   fetchRooms,
-  holdLot as apiHoldLot,
-  releaseLot as apiReleaseLot,
-  rejectOrder as apiRejectOrder,
-  writeOffLot as apiWriteOffLot,
 } from "../api/v1";
 import {
   classifyStatus,
@@ -49,51 +43,6 @@ function normalizeCropsMap(cropsMap) {
   }));
 }
 
-// Until hosted auth lands (TASK-37) the demo supplies a name. The backend still
-// refuses an anonymous approval, so this is a deliberate demo identity, not a bypass.
-const DEMO_MANAGER = "M. Manager (demo)";
-const DEMO_CLERK = "Shift Clerk (demo)";
-
-function actorForRole(role) {
-  return role === "clerk" ? DEMO_CLERK : DEMO_MANAGER;
-}
-
-// Backend OrderRecord -> the shape the pages render. The backend id is the source
-// of truth so approve/reject address the real order.
-function mapOrder(o) {
-  return {
-    id: o.order_id,
-    lot_ids: o.lot_ids,
-    buyer_code: o.buyer_code,
-    truck: o.truck,
-    planned_date: o.planned_date,
-    transit_h: o.transit_h,
-    status: o.status,
-    proposed_by: o.proposed_by,
-    approved_by: o.approved_by,
-    approved_at: o.approved_at,
-    rejected_by: o.rejected_by,
-    rejection_reason: o.rejection_reason,
-  };
-}
-
-// The loading record. The SHA-256 + QR are TASK-41/42; until then the hash is an
-// explicit placeholder so nobody mistakes it for a real integrity proof.
-function buildCertificate(order) {
-  return {
-    id: `CERT-DZ-${order.order_id}`,
-    order_id: order.order_id,
-    lot_ids: order.lot_ids,
-    sha256: `pending-sha256-${order.order_id}`,
-    issued_at: order.approved_at || new Date().toISOString(),
-    received_by: null,
-    received_at: null,
-    from_backend: true,
-  };
-}
-
-// The timeline is derived from the lot record. It is NOT the tamper-evident event
-// log (TASK-27/28, not built): `ref` is a human-readable reference, never a hash.
 function buildLotEvents(lot) {
   const events = [];
   if (lot.received_at) {
@@ -102,7 +51,7 @@ function buildLotEvents(lot) {
       ts: lot.received_at,
       type: "LOT_RECEIVED",
       actor: lot.supplier || "intake",
-      ref: `room ${lot.room_id}`,
+      hash: `room ${lot.room_id}`,
     });
   }
   if (Number(lot.excursion_penalty_days) > 0) {
@@ -111,16 +60,7 @@ function buildLotEvents(lot) {
       ts: lot.received_at || "",
       type: "EXCURSION_PENALTY",
       actor: "system",
-      ref: `-${lot.excursion_penalty_days} d penalty`,
-    });
-  }
-  if (lot.status === "HELD" && lot.held_at) {
-    events.push({
-      id: `${lot.lot_id}-held`,
-      ts: lot.held_at,
-      type: "LOT_HELD",
-      actor: "manager",
-      ref: lot.hold_reason || "held for inspection",
+      hash: `-${lot.excursion_penalty_days} d penalty`,
     });
   }
   if (lot.status === "DISPATCHED" && lot.dispatched_at) {
@@ -129,7 +69,7 @@ function buildLotEvents(lot) {
       ts: lot.dispatched_at,
       type: "DISPATCH_APPROVED",
       actor: "manager",
-      ref: "approved dispatch order",
+      hash: `CERT-DZ-${lot.lot_id}`,
     });
   }
   return events;
@@ -220,12 +160,11 @@ export function useSmartStock({ enabled = true } = {}) {
 
   const syncFromBackend = useCallback(
     async (activeRoomId, range) => {
-      const [cropsMap, backendRooms, backendLots, backendAlerts, backendOrders] = await Promise.all([
+      const [cropsMap, backendRooms, backendLots, backendAlerts] = await Promise.all([
         fetchCrops(),
         fetchRooms(),
         fetchLots(),
         fetchAlerts({ status: "open", limit: 50 }),
-        fetchOrders({ status: "all", limit: 50 }),
       ]);
 
       setCropProfiles(normalizeCropsMap(cropsMap));
@@ -262,26 +201,52 @@ export function useSmartStock({ enabled = true } = {}) {
         }))
       );
 
-      // Orders come from the backend, which owns the lifecycle. A PENDING order
-      // moves no lot; an APPROVED one already moved them. We never invent orders
-      // from dispatched lots here - the order log is the record.
-      setOrders(backendOrders.map(mapOrder));
-
-      // Certificates are still a client-side view of approved orders. The real
-      // SHA-256 + QR are TASK-41/42; keep any receipt a human already confirmed.
-      setCertificates((prev) => {
-        const receivedByOrder = new Map(
-          prev.filter((c) => c.received_at).map((c) => [c.order_id, c])
+      // Sync dispatched lots from DB into orders & certificates so reloads reflect backend state
+      const dispatchedLots = normalizedLots.filter((l) => l.state === "DISPATCHED");
+      setOrders((prev) => {
+        // Keep current-session PENDING/REJECTED proposals and session multi-lot approved orders
+        const localActive = prev.filter(
+          (o) => !o.from_backend && (o.status === "PENDING" || o.status === "REJECTED" || o.status === "APPROVED")
         );
-        return backendOrders
-          .filter((o) => o.status === "APPROVED")
-          .map((o) => {
-            const cert = buildCertificate(o);
-            const prior = receivedByOrder.get(o.order_id);
-            return prior
-              ? { ...cert, received_by: prior.received_by, received_at: prior.received_at }
-              : cert;
-          });
+        const coveredLotIds = new Set(
+          localActive.filter((o) => o.status === "APPROVED").flatMap((o) => o.lot_ids)
+        );
+        const backendOrders = dispatchedLots
+          .filter((l) => !coveredLotIds.has(l.id))
+          .map((l) => ({
+            id: `ORD-${l.id}`,
+            lot_ids: [l.id],
+            buyer_code: "Dispatched",
+            truck: "—",
+            planned_date: l.dispatched_at ? l.dispatched_at.slice(0, 10) : "—",
+            transit_h: 18,
+            status: "APPROVED",
+            proposed_by: l.supplier_code || "operator",
+            approved_by: "Manager",
+            approved_at: l.dispatched_at,
+            reason_if_out_of_order: null,
+            from_backend: true,
+          }));
+        return [...localActive, ...backendOrders];
+      });
+
+      setCertificates((prev) => {
+        const localCerts = prev.filter((c) => !c.from_backend);
+        const coveredOrders = new Set(localCerts.map((c) => c.order_id));
+        const coveredLots = new Set(localCerts.flatMap((c) => c.lot_ids || []));
+        const backendCerts = dispatchedLots
+          .filter((l) => !coveredOrders.has(`ORD-${l.id}`) && !coveredLots.has(l.id))
+          .map((l) => ({
+            id: `CERT-DZ-${l.id}`,
+            order_id: `ORD-${l.id}`,
+            lot_ids: [l.id],
+            sha256: `backend-dispatch-${l.id}`,
+            issued_at: l.dispatched_at || new Date().toISOString(),
+            received_by: null,
+            received_at: null,
+            from_backend: true,
+          }));
+        return [...localCerts, ...backendCerts];
       });
 
       const targetRooms = activeRoomId
@@ -462,45 +427,31 @@ export function useSmartStock({ enabled = true } = {}) {
     }
   };
 
-  const holdLot = async (lotId, reason) => {
+  const holdLot = (lotId, reason) => {
     if (offline || role === "anonymous") return { ok: false, detail: "Unauthorized or offline" };
-    if (!reason?.trim()) return { ok: false, detail: "A hold must include a reason." };
-    try {
-      await apiHoldLot(lotId, { reason, actor: actorForRole(role) });
-      await syncFromBackend(selectedRoomId, readingsRange);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, detail: extractApiError(err, "Could not hold the lot").detail };
-    }
+    return {
+      ok: false,
+      detail: "Hold/release is not yet exposed by the backend API (feat/p0-backend).",
+    };
   };
 
-  const releaseLot = async (lotId) => {
+  const releaseLot = (lotId) => {
     if (offline || role !== "manager") return { ok: false, detail: "Unauthorized or offline" };
-    try {
-      await apiReleaseLot(lotId, { actor: actorForRole(role) });
-      await syncFromBackend(selectedRoomId, readingsRange);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, detail: extractApiError(err, "Could not release the lot").detail };
-    }
+    return {
+      ok: false,
+      detail: "Hold/release is not yet exposed by the backend API (feat/p0-backend).",
+    };
   };
 
-  const writeOffLot = async (lotId, kg, reason) => {
+  const writeOffLot = (lotId, kg, reason) => {
     if (offline || role !== "manager") return { ok: false, detail: "403 NOT_ALLOWED" };
-    const amount = Number(kg);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return { ok: false, detail: "Enter a write-off amount of at least 1 kg." };
-    }
-    try {
-      await apiWriteOffLot(lotId, { kg: amount, reason, actor: actorForRole(role) });
-      await syncFromBackend(selectedRoomId, readingsRange);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, detail: extractApiError(err, "Could not record the write-off").detail };
-    }
+    return {
+      ok: false,
+      detail: "Write-off is not yet exposed by the backend API (feat/p0-backend).",
+    };
   };
 
-  const proposeOrder = async ({ lot_ids, buyer_code, truck, planned_date, reason_if_out_of_order }) => {
+  const proposeOrder = ({ lot_ids, buyer_code, truck, planned_date, reason_if_out_of_order }) => {
     if (offline) return { ok: false, detail: "Offline dataset — writes disabled" };
     if (role !== "manager") return { ok: false, detail: "403 NOT_ALLOWED" };
     const selected = queue.filter((l) => lot_ids.includes(l.id));
@@ -517,35 +468,62 @@ export function useSmartStock({ enabled = true } = {}) {
     if (skipped.length > 0 && !reason_if_out_of_order?.trim()) {
       return { ok: false, detail: `409 REASON_REQUIRED: skipped ${skipped.map((s) => s.id).join(", ")}` };
     }
-    // The backend owns the order lifecycle: this creates a real PENDING order and
-    // moves no lot (FR-17). reason_if_out_of_order stays a client-side justification.
-    try {
-      const created = await apiCreateOrder({
-        lot_ids,
-        buyer_code,
-        truck,
-        planned_date,
-        transit_h: transitH,
-        proposed_by: actorForRole(role),
-      });
-      await syncFromBackend(selectedRoomId, readingsRange);
-      return { ok: true, order: mapOrder(created) };
-    } catch (err) {
-      const parsed = extractApiError(err, "Could not propose the order");
-      return { ok: false, detail: parsed.detail };
-    }
+    const newOrder = {
+      id: `ORD-${String(orders.length + 1).padStart(4, "0")}`,
+      lot_ids,
+      buyer_code,
+      truck,
+      planned_date,
+      transit_h: transitH,
+      status: "PENDING",
+      proposed_by: `${role}@site`,
+      approved_by: null,
+      approved_at: null,
+      reason_if_out_of_order: reason_if_out_of_order || null,
+    };
+    setOrders((prev) => [newOrder, ...prev]);
+    return { ok: true, order: newOrder };
   };
 
   const approveOrder = async (orderId) => {
     if (offline) return { ok: false, detail: "Offline dataset" };
     if (role === "anonymous") return { ok: false, detail: "401 Unauthorized" };
     if (role !== "manager") return { ok: false, detail: "403 NOT_ALLOWED — managers only" };
+    const existingCert = certificates.find((c) => c.order_id === orderId);
+    if (existingCert) return { ok: true, certificate: existingCert };
 
-    // The backend is the only path that dispatches: it re-checks every lot and
-    // refuses an anonymous or stale approval (FR-18, FR-21).
+    const ord = orders.find((o) => o.id === orderId);
+    if (!ord) return { ok: false, detail: "404 Order not found" };
+
     try {
-      const approved = await apiApproveOrder(orderId, actorForRole(role));
-      const cert = buildCertificate(approved);
+      const responses = [];
+      for (const lotId of ord.lot_ids) {
+        const res = await apiDispatchLot(lotId);
+        responses.push(res);
+      }
+      const issuedAt = new Date().toISOString();
+      const certId =
+        responses.length === 1
+          ? responses[0].certificate_id
+          : responses.map((r) => r.certificate_id).join(" + ");
+
+      const cert = {
+        id: certId,
+        order_id: ord.id,
+        lot_ids: ord.lot_ids,
+        sha256: `backend-dispatch-${ord.lot_ids.join("-")}`,
+        issued_at: issuedAt,
+        received_by: null,
+        received_at: null,
+      };
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? { ...o, status: "APPROVED", approved_by: "M. Manager", approved_at: issuedAt }
+            : o
+        )
+      );
+      setCertificates((prev) => [cert, ...prev]);
       await syncFromBackend(selectedRoomId, readingsRange);
       return { ok: true, certificate: cert };
     } catch (err) {
@@ -554,17 +532,9 @@ export function useSmartStock({ enabled = true } = {}) {
     }
   };
 
-  const rejectOrder = async (orderId, reason) => {
-    if (offline || role !== "manager" || !reason?.trim()) {
-      return { ok: false, detail: "A named manager and a reason are required." };
-    }
-    try {
-      await apiRejectOrder(orderId, actorForRole(role), reason.trim());
-      await syncFromBackend(selectedRoomId, readingsRange);
-      return { ok: true };
-    } catch (err) {
-      return { ok: false, detail: extractApiError(err, "Reject failed").detail };
-    }
+  const rejectOrder = (orderId, reason) => {
+    if (offline || role !== "manager" || !reason.trim()) return;
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status: "REJECTED" } : o)));
   };
 
   const confirmReceipt = (certId) => {

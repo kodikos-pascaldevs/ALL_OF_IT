@@ -30,6 +30,12 @@
   --radius-box: 0.875rem;
 }
 
+:root {
+  --color-surface-rail: #e9eff6;
+  --color-track: #dce5f0;
+  --color-primary-hover: #0369a1;
+}
+
 body {
   font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
   background-color: #f3f6fa;
@@ -50,4 +56,3 @@ h1, h2, h3, .font-display {
   background-color: #0284c7;
   color: #ffffff;
 }
-

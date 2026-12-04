@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import DashboardLayout from "./components/layout/DashboardLayout";
 import { useSmartStock } from "./hooks/useSmartStock";
+import LandingPage from "./pages/LandingPage";
 import TodayPage from "./pages/TodayPage";
 import RoomsPage from "./pages/RoomsPage";
 import RoomDetailPage from "./pages/RoomDetailPage";
@@ -46,10 +47,8 @@ export default function App() {
 
   return (
     <Routes>
-      {/* Standalone landing route without sidebar dashboard shell */}
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/" element={<LandingPage />} />
 
-      {/* Sidebar dashboard routes */}
       <Route
         element={
           <DashboardLayout
@@ -57,6 +56,8 @@ export default function App() {
             pendingCount={pendingCount}
             footer={footer}
             offline={s.offline}
+            telemetrySource={s.health.telemetry_source}
+            role={s.role}
             datasetName={s.datasetName}
             seed={s.seed}
             onRefresh={s.refreshHealth}
@@ -68,6 +69,8 @@ export default function App() {
           element={
             <TodayPage
               rooms={s.rooms}
+              cropProfiles={s.cropProfiles}
+              selectedRoomId={s.selectedRoomId}
               queue={s.queue}
               alerts={s.alerts}
               transitH={s.transitH}
@@ -78,6 +81,7 @@ export default function App() {
               offline={s.offline}
               onRefresh={s.refreshHealth}
               onAckAlert={s.acknowledgeAlert}
+              onCreateLot={s.createLot}
               onOpenRoomDetail={openRoomDetail}
               onOpenLot={openLot}
             />

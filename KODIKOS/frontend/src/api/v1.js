@@ -101,38 +101,8 @@ export async function createLot(payload) {
   return data;
 }
 
-export async function holdLot(lotId, payload) {
-  const { data } = await api.post(`/api/lots/${encodeURIComponent(lotId)}/hold`, payload);
-  return data;
-}
-
-export async function releaseLot(lotId, payload) {
-  const { data } = await api.post(`/api/lots/${encodeURIComponent(lotId)}/release`, payload);
-  return data;
-}
-
-export async function writeOffLot(lotId, payload) {
-  const { data } = await api.post(`/api/lots/${encodeURIComponent(lotId)}/write-off`, payload);
-  return data;
-}
-
-export async function fetchOrders({ status = "all", limit = 50 } = {}) {
-  const { data } = await api.get("/api/orders", { params: { status, limit } });
-  return data;
-}
-
-export async function createOrder(payload) {
-  const { data } = await api.post("/api/orders", payload);
-  return data;
-}
-
-export async function approveOrder(orderId, actor) {
-  const { data } = await api.post(`/api/orders/${orderId}/approve`, { actor });
-  return data;
-}
-
-export async function rejectOrder(orderId, actor, reason) {
-  const { data } = await api.post(`/api/orders/${orderId}/reject`, { actor, reason });
+export async function dispatchLot(lotId) {
+  const { data } = await api.post(`/api/lots/${encodeURIComponent(lotId)}/dispatch`);
   return data;
 }
 

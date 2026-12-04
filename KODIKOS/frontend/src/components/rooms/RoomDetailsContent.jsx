@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import StatusBadge from "../ui/StatusBadge";
 
 function TemperatureLineChart({ readings }) {
   const containerRef = useRef(null);
@@ -50,7 +51,6 @@ function TemperatureLineChart({ readings }) {
   const baselineY = padTop + plotH;
   const areaPoints = `${points[0].x},${baselineY} ${linePoints} ${points[points.length - 1].x},${baselineY}`;
 
-  // Show at most ~6 evenly spaced point markers/labels so dense simulator history stays readable
   const maxLabels = 6;
   const step = points.length <= maxLabels ? 1 : Math.ceil((points.length - 1) / (maxLabels - 1));
   const labeledIndices = new Set();
@@ -170,18 +170,19 @@ export default function RoomDetailsContent({
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-5">
-        {/* Temperature/Humidity History */}
         <div className="space-y-4 rounded-2xl border border-[#0F2942]/15 bg-white p-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-lg font-bold text-[#0F2942]">Temperature History</h3>
-            <div className="join">
+            <div className="inline-flex items-center gap-0.5 rounded-lg bg-[#F3F6FA] p-1">
               {["24h", "7d"].map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setRange(r)}
-                  className={`btn btn-xs join-item h-8 px-3 ${
-                    range === r ? "btn-primary" : "bg-[#F3F6FA] text-[#0F2942]"
+                  className={`btn btn-xs h-7 border-none px-3 ${
+                    range === r
+                      ? "btn-primary"
+                      : "bg-transparent text-[#0F2942] shadow-none hover:bg-white/80"
                   }`}
                 >
                   {r}
@@ -193,7 +194,6 @@ export default function RoomDetailsContent({
           <TemperatureLineChart readings={room.readings_24h} />
         </div>
 
-        {/* Excursion Records */}
         <div className="space-y-4 rounded-2xl border border-[#0F2942]/15 bg-white p-5">
           <h3 className="font-display text-lg font-bold text-[#0F2942]">Excursion Records</h3>
           {room.excursions.length === 0 ? (
@@ -203,7 +203,7 @@ export default function RoomDetailsContent({
           ) : (
             <div className="overflow-x-auto">
               <table className="table table-sm text-sm">
-                <thead>
+                <thead className="bg-[#F3F6FA] text-xs uppercase tracking-wide text-[#0F2942]/70">
                   <tr>
                     <th>ID</th>
                     <th>Peak</th>
@@ -220,7 +220,7 @@ export default function RoomDetailsContent({
                       <td>{ex.duration_min === 0 ? "<1 min" : `${ex.duration_min} min`}</td>
                       <td>{ex.penalty_days != null ? `-${ex.penalty_days} d` : "—"}</td>
                       <td>
-                        <span className="badge badge-sm bg-[#0F2942] text-white">{ex.status}</span>
+                        <StatusBadge tone="navy">{ex.status}</StatusBadge>
                       </td>
                     </tr>
                   ))}
@@ -231,7 +231,6 @@ export default function RoomDetailsContent({
         </div>
       </div>
 
-      {/* Lots in this room (only shown on RoomDetailPage) */}
       {showLots && (
         <div className="space-y-3 rounded-2xl border border-[#0F2942]/15 bg-white p-5">
           <h3 className="font-display text-lg font-bold text-[#0F2942]">Lots in {room.name}</h3>
