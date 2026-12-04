@@ -1,0 +1,205 @@
+# SmartStock Agro — Frontend Contract
+
+**Purpose:** one living file that says, after every backend feature, **exactly what the screen must become** — what the operator types in, and what they get back.
+**Rule:** any backend task that changes an API shape **must update this file in the same commit**. A task is not done until its section here is true.
+**Owner:** design (this file) → build (UI). The UI is written against this, never against guesses.
+**Related:** `08_P0_SYSTEM_DESIGN.md` (backend design), `09_FRONT_PAGE_SPEC.md` (first screen detail).
+
+---
+
+## 0. How to read a section
+
+Every section answers four things:
+
+| Column | Meaning |
+|---|---|
+| **Inputs** | What the human supplies on screen. Type, constraint, default. `—` means the screen is read-only. |
+| **Outputs** | What the screen shows the human after the backend feature exists. This is the user's gain. |
+| **API** | Endpoints the screen calls. Changing the shape breaks the screen. |
+| **Status** | `PLANNED` → `API READY` → `UI READY` |
+
+Never write "AI", "machine learning", "prediction", "certified", or "food safe" in the UI. The estimate is **estimated remaining commercial life**.
+
+---
+
+## 1. Screen map
+
+| Screen | Route | Consumes | Status |
+|---|---|---|---|
+| Today (home) | `/` | health, rooms, queue, alerts, value | PLANNED |
+| Rooms | `/rooms` | rooms, readings, excursions | UI READY (no capacity yet) |
+| Room detail | `/rooms/:id` | room, readings, excursions, lots | PLANNED |
+| Dispatch queue | `/queue` | queue, orders | UI READY (no approval yet) |
+| Lot detail | `/lots/:id` | lot, life breakdown, timeline | PLANNED |
+| Intake | `/intake` | crops, rooms, lots | UI READY (no validation) |
+| Proof / benchmark | `/proof` | benchmark, holdout | UI READY (untrusted numbers) |
+| Certificate | `/certificates/:id` | certificate, verify | PLANNED |
+
+---
+
+## 2. Sections by backend task
+
+### TASK-03 — removed the refrigeration-control path
+**Status: API READY · UI READY**
+
+Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic and the firmware relay outputs.
+
+| | |
+|---|---|
+| **Inputs** | `—` The room screen is now read-only. There is nothing to switch. |
+| **Outputs** | Room cards show **observed** temperature, humidity, ethylene, door state and last-reading time. No relay badges, no "Auto/Manual" toggle, no cooling or vent button. |
+| **API** | `GET /api/rooms` — response no longer contains `cooling_relay`, `vent_relay`, `manual_override`. `POST /api/rooms/{id}/command` returns **404**. |
+| **User-visible change** | The screen can no longer be misread as a refrigeration controller. |
+| **Still available** | `POST /api/rooms/{id}/excursion` and `/reset` — clearly labelled **demo** actions. |
+
+> **Invariant for all future sections:** if a screen element could switch or set equipment, it is a bug, not a feature.
+
+---
+
+### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | Rooms come from the seed, not from the user. Room filter select (`All` + 3 room IDs). `DEMO_MODE` only: **Advance 6 h** button, **Inject excursion** button (room picker), **Reset demo** (typed confirmation). |
+| **Outputs** | Three room cards. Each: name, crop, live/stale status, temperature, humidity, **occupancy bar with used / capacity m³ and %**. Occupancy rises when a lot is added and falls on dispatch. Over-capacity intake is refused with a readable reason. After a backend restart, **every lot, order and event is still there** — the screen does not reset. |
+| **API** | `GET /api/rooms` (adds `capacity_m3`, `used_m3`, `available_m3`, `occupancy_pct`, `status` ∈ `LIVE/STALE/NO_DATA`), `POST /api/demo/reset`, `POST /api/demo/clock`. |
+| **Screen** | Rooms, Today (KPI "Rooms live"). |
+| **Done check** | Restart the API → the same three rooms, same occupancy, same lots. |
+
+---
+
+### Slice 2 — `T12–T16` Telemetry, history, excursion records, stale sensor
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | `—` for normal use (readings arrive from the simulator). Demo only: excursion injection, clock advance. Filter: **time range** (`24 h` / `7 d`) on room detail. |
+| **Outputs** | **Temperature/humidity history chart** on room detail (raw points ≤ 24 h, hourly means beyond). **Excursion records list**: started, ended, peak temp, duration, status (`open`/`closed`). **Stale badge**: "Stale — inspect", with "no reading for N s" and a recommended action. A stale room's lots are marked **"estimate unconfirmed"**. |
+| **API** | `GET /api/rooms/{id}/readings?from&to`, `GET /api/rooms/{id}/excursions`, `GET /api/rooms` (status), `GET /api/alerts?status=open`. |
+| **Screen** | Room detail (new), Rooms, Today (Needs attention). |
+| **Done check** | Inject +8 °C for 3 simulated hours → one excursion record with start, end, peak, duration. Stop telemetry → room goes stale, lots say unconfirmed. |
+
+---
+
+### Slice 3 — `T19–T22` Remaining life, explanation, status classes, queue
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | **Transit hours** number field (1–72, default 18) — the one real decision input on the queue. Sort is automatic; no manual reorder. |
+| **Outputs** | Ranked queue: rank, lot, crop, **remaining days**, status (`OK/Warning/Critical/Expired`), value DZD, and a **"Why"** expander showing the five components: base life − quality − delay − storage − temperature = remaining. Components are shown to 1 decimal and **sum to the displayed total**. Changing transit hours re-classes rows without a reload. Expired lots appear blocked, with "write off" as the only action. |
+| **API** | `GET /api/queue?transit_h=`, `GET /api/lots/{id}` (adds `components`, `status_class`, `blocked_reason`), `GET /api/crops`. |
+| **Screen** | Dispatch queue, Today (Next to ship, Lots at risk). |
+| **Done check** | Lowest remaining life is rank 1. "Why" components sum to the total within 0.1. 18 → 48 h moves at least one row between classes. |
+
+---
+
+### Slice 4 — `T24, T27, T30–T32` Intake, event timeline, write-off and loss
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | **Intake form:** crop (select), room (select), supplier code, weight kg (> 0), value DZD, harvest date (not future), pre-arrival delay hours (0–72), intake score (0.5–1.0). **Write-off form:** kg (> 0, ≤ remaining), reason (select + free text), confirmation. |
+| **Outputs** | On intake: the lot is created with a computed `volume_m3`, an initial remaining life and its five components, and the room's occupancy **increases**. On lot detail: an **ordered event timeline** (received, grade, moved, excursion, held, proposed, approved, written off) with actor and time. On write-off: stock falls, **cumulative loss (kg and DZD) increases**, a loss-reason breakdown appears, and the lot becomes `WRITTEN_OFF`. Invalid input shows a field-level message, never a silent failure. |
+| **API** | `POST /api/lots`, `GET /api/lots/{id}` (adds `events`), `POST /api/lots/{id}/writeoff`, `GET /api/losses`. |
+| **Screen** | Intake, Lot detail (new), Proof (losses). |
+| **Done check** | Create a lot → occupancy rises, timeline has one event. Write off → loss total rises, lot is gone from the queue. |
+
+---
+
+### Slice 5 — `T34–T43` Human-approved dispatch, certificate, QR
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | **Proposal form:** lot selection (must be the FEFO head, or a mandatory **out-of-order reason**), buyer code, truck, planned date, transit hours. **Approval:** a named manager clicks **Approve** (no body — the approver is the session user). **Reject:** reason required. |
+| **Outputs** | After proposing: an order in `PENDING`, and **no lot changes state** — lots stay in storage and stay in the queue. After approval: the lots leave the queue, the order shows `APPROVED` with the **approver's name and timestamp**, and a **loading certificate** is issued with a **SHA-256 hash** and a **QR code** that opens a verification page showing the same hash. A clerk sees the Approve button disabled with "managers only"; anonymous users are sent to sign-in. Approving an already-approved order shows the existing certificate, not a second one. |
+| **API** | `POST /api/orders`, `POST /api/orders/{id}/approve`, `POST /api/orders/{id}/reject`, `GET /api/orders/{id}`, `GET /api/certificates/{id}`, `GET /api/verify/{sha256}`. |
+| **Screen** | Dispatch queue, Order detail (new), Certificate (new). |
+| **Done check** | Proposal leaves every lot `IN_STORAGE`. Clerk → 403. Manager → 200 + certificate. QR resolves to matching hash. |
+
+---
+
+### Slice 6 — `T47–T50` Corrected benchmark
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | Scenario select (A–E), **seed** number field (prefilled with the stored seed, editable), sample size. |
+| **Outputs** | A table of **FIFO vs static FEFO vs dynamic FEFO** with **mean loss %, 95% confidence interval, and win/tie/lose counts** across seeds, plus the held-out pair-order accuracy. The seed is printed and re-running it reproduces the same table. A visible honesty note: *"truth and model come from the same synthetic generator; this does not prove field accuracy."* The old `25.75% / 17.17% / 3.86%` figures are **removed from the UI**. |
+| **API** | `GET /api/benchmark?seed=`, `GET /api/benchmark/holdout`. |
+| **Screen** | Proof. |
+| **Done check** | Re-run with the printed seed → identical table. No old figure anywhere in the UI. |
+
+---
+
+### Slice 7 — `T51–T57` Router, Today page, offline fallback
+**Status: PLANNED**
+
+| | |
+|---|---|
+| **Inputs** | **Transit hours** (1–72, default 18), **room filter**, **Refresh**, **Acknowledge** (alert), **Why ▸** expander, demo controls (hidden unless `DEMO_MODE`). Offline: **Retry connection**. |
+| **Outputs** | A real Router with deep links (`/`, `/rooms`, `/queue`, `/lots/:id`, `/intake`, `/proof`). Today page: KPI strip (rooms live, lots at risk, value at risk, next dispatch), room cards, needs-attention list, top-3 to ship. **If the API is down:** a persistent banner **"Offline dataset — not live data"**, the bundled dataset renders read-only, and **every write action is disabled**. Never shows stale live data labelled as live. |
+| **API** | `GET /api/health` (2 s timeout on load and focus), plus every endpoint above. |
+| **Screen** | All. |
+| **Done check** | Stop the API → banner appears, data still renders, approve/write-off disabled. 360 px width → no horizontal scroll. |
+
+---
+
+## 3. Input register (every user input in the product)
+
+One row per input, so validation is not invented twice.
+
+| Screen | Input | Type | Constraint | Default | Required |
+|---|---|---|---|---|---|
+| Queue / Today | Transit hours | number | 1–72, integer | 18 | yes |
+| Today / Rooms | Room filter | select | 3 room IDs + All | All | no |
+| Room detail | Time range | select | 24 h / 7 d | 24 h | no |
+| Intake | Crop | select | crop profile keys | — | yes |
+| Intake | Room | select | existing rooms with free capacity | — | yes |
+| Intake | Supplier code | text | ≤ 32 chars | — | yes |
+| Intake | Weight kg | number | > 0 | — | yes |
+| Intake | Value DZD | number | ≥ 0 | — | yes |
+| Intake | Harvest date | date | not in the future | — | yes |
+| Intake | Pre-arrival delay h | number | 0–72 | 2 | yes |
+| Intake | Intake score | slider | 0.5–1.0 | 0.9 | yes |
+| Write-off | Quantity kg | number | > 0, ≤ remaining | — | yes |
+| Write-off | Reason | select + text | from fixed list | — | yes |
+| Proposal | Lots | multi-select | queue candidates only | FEFO head | yes |
+| Proposal | Out-of-order reason | text | required if not FEFO head | — | conditional |
+| Proposal | Buyer code | text | ≤ 32 chars | — | yes |
+| Proposal | Truck | text | ≤ 16 chars | — | yes |
+| Proposal | Planned date | date | not in the past | today+1 | yes |
+| Reject | Reason | text | ≤ 200 chars | — | yes |
+| Benchmark | Seed | number | ≥ 1 | stored seed | yes |
+| Benchmark | Scenario | select | A–E | A | yes |
+
+---
+
+## 4. Output register (what the user gains, per feature)
+
+| Feature | The user now knows |
+|---|---|
+| Three rooms + capacity | Which rooms exist, how full they are, how much space is left |
+| Temperature history | Whether the room held its range, and for how long |
+| Excursion records | When it went out of range, how far, how long |
+| Stale sensor | That a room is unmonitored right now and needs a human |
+| Remaining life | How long each lot is commercially sellable |
+| Explanation | **Why** that number is what it is — which cost the most life |
+| FEFO queue | Which lot to ship first, and why not the others |
+| Human approval | Who authorized the dispatch, and when |
+| Timeline | The full, ordered history of a lot |
+| Persistence | Nothing is lost when the server restarts |
+| Write-off / loss | What was lost, in kg and DZD, and why |
+| Benchmark | Whether temperature-aware dispatch actually beats FIFO |
+| Offline fallback | The demo still shows something honest when the network fails |
+
+---
+
+## 5. Change log
+
+| Date | Task | Change |
+|---|---|---|
+| 2026-12-04 | TASK-03 | Control path removed. Rooms screen is read-only; relay fields gone from API. |
+| 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

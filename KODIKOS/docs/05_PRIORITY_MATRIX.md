@@ -16,6 +16,30 @@
 | P2 | 3 | Only if the P0 spine is green and time remains. |
 | **Total** | **37** | |
 
+### P0-A — user-approved first slice (implement these first)
+
+These 13 features are the agreed first implementation slice. The detailed design is in `08_P0_SYSTEM_DESIGN.md`.
+
+| # | Feature | FR | Task(s) | Current | Slice |
+|---|---|---|---:|---|---|---|
+| 1 | Multiple cold rooms and capacity | FR-04 | T08, T18 | BROKEN | 1 |
+| 2 | Temperature history | FR-07 | T12, T13 | MISSING | 2 |
+| 3 | Excursion records | FR-08 | T14 | BROKEN | 2 |
+| 4 | Stale sensor detection | FR-09 | T15, T18 | MISSING | 2 |
+| 5 | Dynamic remaining-life estimate | FR-13 | T20 | BROKEN | 3 |
+| 6 | Explainable shelf-life calculation | FR-14 | T20, T25 | MISSING | 3 |
+| 7 | Improved FEFO dispatch queue | FR-16 | T22 | PARTIAL | 3 |
+| 8 | Human-approved dispatch | FR-17, FR-18 | T34, T36, T37, T39 | BROKEN | 5 |
+| 9 | Lot event timeline | FR-22 | T27, T32 | MISSING | 4 |
+| 10 | Persistent database | FR-32 | T06, T07 | MISSING | 1 |
+| 11 | Write-off and loss records | FR-27 | T30 | MISSING | 4 |
+| 12 | Corrected benchmark | FR-30, FR-31 | T47–T50 | PARTIAL | 6 |
+| 13 | Offline demo fallback | FR-35 | T57 | BROKEN | 7 |
+
+**Implicit prerequisites:** T02–T05 (safety/test harness), T10 (seed/reset), T12 (validated telemetry), T19 (crop profiles), T24 (intake). These are P0 because the 13 features cannot work without them.
+
+**P0-B — same demo, immediately after P0-A:** certificate PDF/QR/SHA-256 (FR-23, T41–T46), audit verification (FR-32, T28), expired-lot block (FR-21, T30/T36), status classes (FR-15, T21), seed/reset (FR-33, T10), evidence log (FR-34, T60). Do not cut these from the pitch; they complete the human-control and traceability story.
+
 ---
 
 ## 2. Full matrix
@@ -67,19 +91,16 @@
 Build in this order. Do not start a later item while an earlier one is red.
 
 ```
-1.  T02–T05   safety, no control path, simulator default, test harness
-2.  T06–T11   SQLite, repositories, 3 rooms, clock, reset, health
-3.  T19–T20   crop profiles, Q10 remaining life + breakdown
-4.  T12–T15   telemetry, history, excursions, stale
-5.  T22, T24  ranked queue, intake
-6.  T27–T28   event log + audit verify
-7.  T30–T31   write-off, value at risk/saved
-8.  T34, T36–T37  PENDING order, named approval, hosted auth
-9.  T41–T43   snapshot, PDF, QR
-10. T51–T54, T57  router, rooms, queue, detail, offline
-11. T47–T50   honest benchmark + held-out + Proof
-12. T60       evidence log
-13. T64–T68   tests, Docker, README, NFR numbers, demo
+1.  T02–T05        safety, no control path, simulator default, test harness
+2.  T06–T11        SQLite, repositories, 3 rooms, clock, reset, health
+3.  T12–T15        telemetry, history, excursions, stale
+4.  T19–T22        crop profiles, Q10 life + breakdown, status, queue
+5.  T24, T27–T32   intake, event log, timeline, write-off, value
+6.  T34–T37        PENDING order, named approval, hosted auth
+7.  T47–T50        corrected benchmark + held-out + Proof
+8.  T51–T54, T57   router, rooms, queue, detail, offline
+9.  T41–T43, T28, T60  P0-B: certificate, audit, evidence
+10. T64–T68        tests, Docker, README, NFR numbers, demo
 ```
 
 ---
