@@ -1,0 +1,53 @@
+import client from "./client";
+import { MOCK_BENCHMARK, MOCK_QUEUE, MOCK_ROOMS } from "../mocks/coldchainMock";
+
+const USE_MOCK = false;
+
+export async function fetchHealth() {
+  if (USE_MOCK) return { status: "ok", mqtt_connected: false, wokwi_live: false };
+  const { data } = await client.get("/api/health");
+  return data;
+}
+
+export async function fetchRooms() {
+  if (USE_MOCK) return MOCK_ROOMS;
+  const { data } = await client.get("/api/rooms");
+  return data;
+}
+
+export async function sendRoomCommand(roomId, payload) {
+  const { data } = await client.post(`/api/rooms/${roomId}/command`, payload);
+  return data;
+}
+
+export async function triggerRoomExcursion(roomId) {
+  const { data } = await client.post(`/api/rooms/${roomId}/excursion`);
+  return data;
+}
+
+export async function resetRoom(roomId) {
+  const { data } = await client.post(`/api/rooms/${roomId}/reset`);
+  return data;
+}
+
+export async function fetchDispatchQueue() {
+  if (USE_MOCK) return MOCK_QUEUE;
+  const { data } = await client.get("/api/dispatch-queue");
+  return data;
+}
+
+export async function createLot(payload) {
+  const { data } = await client.post("/api/lots", payload);
+  return data;
+}
+
+export async function dispatchLot(lotId) {
+  const { data } = await client.post(`/api/lots/${lotId}/dispatch`);
+  return data;
+}
+
+export async function fetchBenchmark() {
+  if (USE_MOCK) return MOCK_BENCHMARK;
+  const { data } = await client.get("/api/benchmark");
+  return data;
+}
