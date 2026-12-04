@@ -1,5 +1,15 @@
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Plus, RefreshCw } from "lucide-react";
+import LotIntakeModal from "../components/rooms/LotIntakeModal";
+import KpiCard from "../components/ui/KpiCard";
+import PageHeader from "../components/ui/PageHeader";
+import StatusBadge from "../components/ui/StatusBadge";
+
+function statusTone(statusClass) {
+  if (statusClass === "CRITICAL" || statusClass === "EXPIRED") return "primary";
+  if (statusClass === "WARNING") return "navy";
+  return "subtle";
+}
 
 function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
   const [hoveredId, setHoveredId] = useState(null);
@@ -38,19 +48,19 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
   const transitLeftPct = Math.min(100, (transitDays / maxScaleDays) * 100);
 
   return (
-    <div className="rounded-xl border border-[#0F2942]/15 bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="rounded-2xl border border-[#0F2942]/15 bg-white p-6">
+      <div className="space-y-2.5">
         <div>
           <h2 className="font-display text-lg font-bold text-[#0F2942]">
             Shelf-Life Countdown &amp; Q10 Loss Breakdown
           </h2>
           <p className="mt-0.5 text-xs text-[#0F2942]/70">
-            Remaining safe life compared against the {transitH} h ({transitDays.toFixed(1)} d) transit cutoff and consumed losses.
+            Remaining safe life vs {transitH} h ({transitDays.toFixed(1)} d) transit cutoff and consumed losses.
           </p>
         </div>
 
-        {/* 3-color Legend */}
-        <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#0F2942]/80">
+        {/* 4-item Legend matching Figma 02 · Dashboard */}
+        <div className="flex flex-wrap items-center gap-3.5 text-xs font-medium text-[#0F2942]/80">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-sm bg-[#0284C7]" />
             Remaining
@@ -75,10 +85,8 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
           No lots currently in storage.
         </div>
       ) : (
-        <div className="mt-8">
-          {/* Bar area with vertical transit cutoff marker */}
+        <div className="mt-7">
           <div className="relative">
-            {/* Axis Grid & Transit Line aligned to the bar track (sm:pl-44 sm:pr-12) */}
             <div className="pointer-events-none absolute inset-y-0 left-0 right-0 hidden sm:block sm:pl-44 sm:pr-12">
               <div className="relative h-full w-full">
                 {ticks.map((t) => (
@@ -99,7 +107,7 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
               </div>
             </div>
 
-            <div className="relative space-y-1.5 pt-1.5">
+            <div className="relative space-y-2 pt-1.5">
               {rows.map(({ lot, rem, temp, storage, intakeDelay }) => {
                 const isHovered = hoveredId === lot.id;
                 return (
@@ -113,9 +121,8 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
                       isHovered ? "bg-[#F3F6FA]" : "hover:bg-[#F3F6FA]/70"
                     }`}
                   >
-                    {/* Lot label */}
                     <div className="flex w-full shrink-0 items-center gap-2 sm:w-44 sm:pr-3">
-                      <span className="font-display tabular-nums flex h-6 w-6 shrink-0 items-center justify-center rounded bg-[#F3F6FA] text-xs font-bold text-[#0F2942]">
+                      <span className="font-display tabular-nums flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#F3F6FA] text-xs font-bold text-[#0F2942]">
                         {lot.rank}
                       </span>
                       <div className="min-w-0">
@@ -128,7 +135,6 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
                       </div>
                     </div>
 
-                    {/* Stacked horizontal bar track */}
                     <div className="flex h-5 w-full flex-1 overflow-hidden rounded-md bg-[#F3F6FA]">
                       {rem > 0 && (
                         <div
@@ -160,7 +166,6 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
                       )}
                     </div>
 
-                    {/* Remaining value & badge */}
                     <div className="flex w-full shrink-0 items-center justify-between gap-1.5 sm:w-12 sm:justify-end sm:pl-2">
                       <span
                         className={`font-display tabular-nums text-xs font-bold ${
@@ -178,7 +183,6 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
             </div>
           </div>
 
-          {/* X-axis ticks */}
           <div className="mt-2 hidden sm:block sm:pl-44 sm:pr-12">
             <div className="relative h-5 border-t border-[#0F2942]/10">
               {ticks.map((t, idx) => (
@@ -199,7 +203,6 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
             </div>
           </div>
 
-          {/* Hover breakdown footer */}
           <div className="mt-3 rounded-lg bg-[#F3F6FA] px-3.5 py-2.5 text-xs tabular-nums text-[#0F2942]">
             {hoveredRow ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -226,78 +229,104 @@ function ShelfLifeBreakdownChart({ queue, transitH, onOpenLot }) {
 
 export default function TodayPage({
   rooms,
+  cropProfiles = [],
+  selectedRoomId,
   queue,
   alerts,
   transitH,
   role,
   offline,
+  onRefresh,
   onAckAlert,
+  onCreateLot,
   onOpenRoomDetail,
   onOpenLot,
 }) {
   const [expandedWhy, setExpandedWhy] = useState(null);
+  const [intakeOpen, setIntakeOpen] = useState(false);
 
   const liveCount = rooms.filter((r) => r.status === "LIVE").length;
-  const staleCount = rooms.filter((r) => r.status === "STALE").length;
+  const staleRooms = rooms.filter((r) => r.status === "STALE");
   const atRisk = queue.filter((l) => ["WARNING", "CRITICAL", "EXPIRED"].includes(l.status_class));
   const valueAtRiskDzd = atRisk.reduce((sum, l) => sum + l.value_dzd, 0);
   const headLot = queue[0];
   const openAlerts = alerts.filter((a) => !a.acknowledged_at);
 
+  const staleSummary =
+    staleRooms.length === 0
+      ? "All rooms live"
+      : `${staleRooms.length} stale — ${staleRooms.map((r) => r.name).join(", ")}`;
+
   return (
     <div className="space-y-5">
-      {/* Top: 4 KPI Strip */}
-      <div className="stats stats-vertical w-full border border-[#0F2942]/15 bg-white lg:stats-horizontal">
-        <div className="stat px-6 py-4">
-          <div className="stat-title text-sm text-[#0F2942]/70">Rooms</div>
-          <div className="stat-value font-display tabular-nums text-2xl font-bold text-[#0F2942]">
-            {liveCount} live
-          </div>
-          <div className="stat-desc text-sm text-[#0F2942]/75">{staleCount} stale</div>
-        </div>
-        <div className="stat px-6 py-4">
-          <div className="stat-title text-sm text-[#0F2942]/70">Lots at risk</div>
-          <div className="stat-value font-display tabular-nums text-2xl font-bold text-[#0284C7]">
-            {atRisk.length}
-          </div>
-          <div className="stat-desc text-sm text-[#0F2942]/75">of {queue.length} lots</div>
-        </div>
-        <div className="stat px-6 py-4">
-          <div className="stat-title text-sm text-[#0F2942]/70">Value at risk</div>
-          <div className="stat-value font-display tabular-nums text-2xl font-bold text-[#0F2942]">
-            {(valueAtRiskDzd / 1000000).toFixed(2)}M
-          </div>
-          <div className="stat-desc text-sm text-[#0F2942]/75">DZD — at risk, not saved</div>
-        </div>
-        <div className="stat px-6 py-4">
-          <div className="stat-title text-sm text-[#0F2942]/70">Next dispatch</div>
-          <div className="stat-value font-display tabular-nums text-2xl font-bold text-[#0284C7]">
-            {headLot ? headLot.id : "None"}
-          </div>
-          <div className="stat-desc text-sm text-[#0F2942]/75">
-            {headLot ? `${headLot.remaining_days} d · ${headLot.status_class}` : "—"}
-          </div>
-        </div>
+      <PageHeader
+        size="md"
+        title="Operations Dashboard"
+        subtitle="Today's cold-chain health, Q10 remaining life, and immediate dispatch priorities."
+        actions={
+          <>
+            <StatusBadge tone="subtle" className="tabular-nums">
+              Transit cutoff: {transitH} h
+            </StatusBadge>
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="btn btn-outline btn-sm h-9 border-[#0F2942]/25 bg-white text-[#0F2942]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setIntakeOpen(true)}
+              className="btn btn-primary btn-sm h-9 px-3.5 font-semibold"
+            >
+              <Plus className="h-4 w-4" />
+              Lot intake
+            </button>
+          </>
+        }
+      />
+
+      {/* Top: 4 KpiCard Grid */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard title="Rooms" value={`${liveCount} live`} subtext={staleSummary} />
+        <KpiCard
+          title="Lots at risk"
+          value={atRisk.length}
+          subtext={`of ${queue.length} active lots`}
+          valueClassName="text-[#0284C7]"
+        />
+        <KpiCard
+          title="Value at risk"
+          value={`${(valueAtRiskDzd / 1000000).toFixed(2)}M`}
+          subtext="DZD — at risk, not saved"
+        />
+        <KpiCard
+          title="Next dispatch"
+          value={headLot ? headLot.id : "None"}
+          subtext={headLot ? `${headLot.remaining_days} d · ${headLot.status_class}` : "—"}
+          valueClassName="text-[#0284C7]"
+        />
       </div>
 
-      {/* Main Content (Left: Shelf-Life Chart) + Compact Right Side (Needs Attention & Next to Ship) */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px]">
+      {/* Main Content + Right Rail */}
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
         <ShelfLifeBreakdownChart queue={queue} transitH={transitH} onOpenLot={onOpenLot} />
 
-        {/* Right Side: Compact Needs Attention & Next to Ship */}
         <div className="space-y-4">
-          <section className="space-y-2">
+          <section className="space-y-2.5">
             <h2 className="font-display text-base font-bold text-[#0F2942]">Needs attention</h2>
             {openAlerts.length === 0 ? (
               <div className="rounded-xl border border-[#0F2942]/15 bg-white px-4 py-3 text-xs text-[#0F2942]/75">
                 Nothing needs attention.
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {openAlerts.map((a) => (
                   <div
                     key={a.id}
-                    className="space-y-2 rounded-xl border border-[#0F2942]/20 bg-white p-3.5"
+                    className="space-y-2.5 rounded-xl border border-[#0F2942]/20 bg-white p-4"
                   >
                     <div>
                       <div className="text-xs font-bold text-[#0F2942]">
@@ -305,7 +334,7 @@ export default function TodayPage({
                       </div>
                       <div className="mt-0.5 text-xs text-[#0F2942]/75">{a.recommended_action}</div>
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex gap-2">
                       <button
                         type="button"
                         disabled={offline || role !== "manager"}
@@ -328,13 +357,13 @@ export default function TodayPage({
             )}
           </section>
 
-          <section className="space-y-2">
+          <section className="space-y-2.5">
             <h2 className="font-display text-base font-bold text-[#0F2942]">Next to ship</h2>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {queue.slice(0, 3).map((lot) => {
                 const isOpen = expandedWhy === lot.id;
                 return (
-                  <div key={lot.id} className="rounded-xl border border-[#0F2942]/15 bg-white p-3">
+                  <div key={lot.id} className="rounded-xl border border-[#0F2942]/15 bg-white p-3.5">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex min-w-0 items-start gap-2.5">
                         <span className="font-display tabular-nums flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#F3F6FA] text-sm font-bold text-[#0F2942]">
@@ -370,17 +399,9 @@ export default function TodayPage({
                       </div>
 
                       <div className="flex shrink-0 flex-col items-end gap-1">
-                        <span
-                          className={`badge badge-xs font-semibold ${
-                            lot.status_class === "CRITICAL" || lot.status_class === "EXPIRED"
-                              ? "bg-[#0284C7] text-white"
-                              : lot.status_class === "WARNING"
-                              ? "bg-[#0F2942] text-white"
-                              : "border border-[#0F2942]/20 bg-[#F3F6FA] text-[#0F2942]"
-                          }`}
-                        >
+                        <StatusBadge tone={statusTone(lot.status_class)}>
                           {lot.status_class}
-                        </span>
+                        </StatusBadge>
                         <span className="font-display tabular-nums text-xs font-bold text-[#0F2942]">
                           {lot.remaining_days} d
                         </span>
@@ -399,6 +420,16 @@ export default function TodayPage({
           </section>
         </div>
       </div>
+
+      <LotIntakeModal
+        open={intakeOpen}
+        onClose={() => setIntakeOpen(false)}
+        cropProfiles={cropProfiles}
+        rooms={rooms}
+        defaultRoomId={selectedRoomId}
+        offline={offline}
+        onCreateLot={onCreateLot}
+      />
     </div>
   );
 }

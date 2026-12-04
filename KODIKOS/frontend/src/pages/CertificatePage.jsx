@@ -1,5 +1,13 @@
 import { Fragment, useState } from "react";
 import { CheckCircle2, FileCheck2, Lock } from "lucide-react";
+import PageHeader from "../components/ui/PageHeader";
+import StatusBadge from "../components/ui/StatusBadge";
+
+function orderTone(status) {
+  if (status === "APPROVED") return "primary";
+  if (status === "REJECTED") return "subtle";
+  return "navy";
+}
 
 export default function CertificatePage({
   orders,
@@ -18,17 +26,13 @@ export default function CertificatePage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-bold text-[#0F2942]">
-          Orders &amp; Loading Certificate
-        </h1>
-        <p className="mt-1 text-base text-[#0F2942]/75">
-          Pending proposals move no lot. Only a named manager approval issues the loading record.
-        </p>
-      </div>
+      <PageHeader
+        title="Orders & Loading Certificate"
+        subtitle="Pending proposals move no lot. Only a named manager approval issues the loading record."
+      />
 
       {statusMsg && (
-        <div className="rounded-lg border border-[#0284C7] bg-white p-3 text-sm font-semibold text-[#0F2942]">
+        <div className="rounded-xl border border-[#0284C7] bg-white p-3.5 text-sm font-semibold text-[#0F2942]">
           {statusMsg}
         </div>
       )}
@@ -83,17 +87,7 @@ export default function CertificatePage({
                         </td>
                         <td className="text-[#0F2942]/80">{order.proposed_by}</td>
                         <td>
-                          <span
-                            className={`badge badge-sm font-semibold ${
-                              order.status === "APPROVED"
-                                ? "bg-[#0284C7] text-white"
-                                : order.status === "REJECTED"
-                                ? "border border-[#0F2942]/30 bg-[#F3F6FA] text-[#0F2942]"
-                                : "bg-[#0F2942] text-white"
-                            }`}
-                          >
-                            {order.status}
-                          </span>
+                          <StatusBadge tone={orderTone(order.status)}>{order.status}</StatusBadge>
                         </td>
                         <td className="text-right">
                           <div className="flex flex-wrap items-center justify-end gap-1.5">

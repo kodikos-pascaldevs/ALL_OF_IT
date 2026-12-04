@@ -12,6 +12,8 @@ export default function DashboardLayout({
   pendingCount,
   footer,
   offline,
+  telemetrySource,
+  role,
   datasetName,
   seed,
   onRefresh,
@@ -28,8 +30,14 @@ export default function DashboardLayout({
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F3F6FA] text-[#0F2942] md:h-screen md:flex-row md:overflow-hidden">
-      {/* Always-shown fixed side dashboard */}
-      <Sidebar atRiskCount={atRiskCount} pendingCount={pendingCount} />
+      <Sidebar
+        atRiskCount={atRiskCount}
+        pendingCount={pendingCount}
+        telemetrySource={telemetrySource}
+        offline={offline}
+        role={role}
+        seed={seed}
+      />
 
       <main
         className={
@@ -49,7 +57,6 @@ export default function DashboardLayout({
         </div>
       </main>
 
-      {/* Bottom-right dismissable offline toast */}
       {offline && !offlineToastDismissed && (
         <div
           role="status"

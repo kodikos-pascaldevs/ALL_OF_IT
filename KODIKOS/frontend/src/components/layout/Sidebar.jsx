@@ -5,21 +5,18 @@ import {
   LayoutDashboard,
   Snowflake,
 } from "lucide-react";
+import brandMarkUrl from "../../assets/brand-mark.svg";
 
-export function BrandMark({ className = "h-8 w-8" }) {
+export function BrandMark({ className = "h-9 w-9" }) {
   return (
-    <svg viewBox="0 0 36 36" fill="none" className={className} aria-hidden="true">
-      <rect x="2" y="2" width="32" height="32" rx="6" fill="#F3F6FA" />
-      <rect x="7" y="9" width="6" height="6" fill="#0284C7" />
-      <rect x="14" y="9" width="6" height="6" fill="#0284C7" />
-      <rect x="7" y="16" width="6" height="6" fill="#0284C7" />
-      <rect x="14" y="16" width="6" height="6" fill="#0284C7" />
-      <rect x="21" y="16" width="6" height="6" fill="#0284C7" />
-      <rect x="7" y="23" width="6" height="6" fill="#0284C7" />
-      <rect x="14" y="23" width="6" height="6" fill="#0284C7" />
-      <rect x="21" y="23" width="6" height="6" fill="#0284C7" />
-      <rect x="23" y="6" width="7" height="7" fill="#0F2942" stroke="#F3F6FA" strokeWidth="1" />
-    </svg>
+    <img
+      src={brandMarkUrl}
+      width={36}
+      height={36}
+      alt=""
+      aria-hidden="true"
+      className={`shrink-0 ${className}`}
+    />
   );
 }
 
@@ -33,17 +30,19 @@ const NAV = [
 export default function Sidebar({
   atRiskCount,
   pendingCount,
+  telemetrySource = "Offline dataset",
+  offline = false,
+  role = "manager",
+  seed = 42,
 }) {
   const { pathname } = useLocation();
+  const formattedRole = role ? role.charAt(0).toUpperCase() + role.slice(1) : "Operator";
 
   return (
     <aside className="flex w-full shrink-0 flex-col justify-between bg-[#0F2942] text-white md:h-screen md:w-64 md:overflow-y-auto">
       <div className="p-5">
-        <Link
-          to="/"
-          className="flex items-center gap-3 text-left"
-        >
-          <BrandMark className="h-9 w-9 shrink-0" />
+        <Link to="/" className="flex items-center gap-3 text-left">
+          <BrandMark className="h-9 w-9" />
           <div>
             <div className="font-display text-lg font-bold leading-tight text-white">
               SmartStock Agro
@@ -87,6 +86,25 @@ export default function Sidebar({
             );
           })}
         </nav>
+      </div>
+
+      {/* Bottom telemetry & operator status card matching Figma Sidebar */}
+      <div className="hidden p-5 pt-0 md:block">
+        <div className="rounded-xl border border-white/15 bg-white/8 px-3.5 py-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-white">
+            <span
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                offline ? "bg-white/50" : "bg-[#0284C7]"
+              }`}
+            />
+            <span className="truncate">
+              {telemetrySource} · {offline ? "Offline" : "Live"}
+            </span>
+          </div>
+          <div className="mt-1 tabular-nums text-[11px] font-medium text-white/70">
+            Role: {formattedRole} · Seed {seed}
+          </div>
+        </div>
       </div>
     </aside>
   );
