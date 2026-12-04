@@ -39,3 +39,23 @@ def whole_days_between(start_iso: str, end: datetime) -> int:
     """
     elapsed = (end - parse_iso(start_iso)).total_seconds()
     return max(0, int(elapsed // SECONDS_PER_DAY))
+
+
+def iso_utc_bound(raw: str, *, upper: bool = False) -> str:
+    """Normalise a client-supplied timestamp to the format we store.
+
+    Stored timestamps always carry microseconds (``...:00.123456+00:00``), while a
+    client usually sends ``...:00Z``. Comparing those as strings is subtly wrong: a
+    bare ``to=12:00:00Z`` would exclude a reading stored at ``12:00:00.500000``,
+    because ``'Z' > '.'``. For an upper bound we therefore extend a whole second to
+    its last microsecond, so "up to 12:00:00" means the whole second.
+
+    Raises ``ValueError`` for anything that is not an ISO 8601 timestamp.
+    """
+    parsed = datetime.fromisoformat(raw)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    parsed = parsed.astimezone(timezone.utc)
+    if upper and parsed.microsecond == 0:
+        parsed = parsed.replace(microsecond=999999)
+    return parsed.isoformat()

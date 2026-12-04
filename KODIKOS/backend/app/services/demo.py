@@ -15,7 +15,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from ..db import seed
-from ..db.models import LotRow, RoomRow, SettingRow
+from ..db.models import LotRow, ReadingRow, RoomRow, SettingRow
 from ..repositories import setting_repo
 from ..schemas.demo import ResetResult
 
@@ -25,7 +25,9 @@ CONFIRMATION = "RESET"
 
 def reset(session: Session) -> ResetResult:
     """Delete the demo data and reseed. Caller commits."""
-    # Lots first: room -> lot is a RESTRICT foreign key, so the order is required.
+    # Children before parents: reading -> room and lot -> room are RESTRICT foreign
+    # keys, so deleting a room before its readings would be refused - correctly.
+    session.execute(delete(ReadingRow))
     session.execute(delete(LotRow))
     session.execute(delete(RoomRow))
     session.execute(delete(SettingRow))

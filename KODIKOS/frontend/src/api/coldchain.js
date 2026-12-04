@@ -15,6 +15,14 @@ export async function fetchRooms() {
   return data;
 }
 
+export async function fetchRoomReadings(roomId, { from, to, limit = 500 } = {}) {
+  const params = { limit };
+  if (from) params.from = from;
+  if (to) params.to = to;
+  const { data } = await client.get(`/api/rooms/${roomId}/readings`, { params });
+  return data;
+}
+
 export async function triggerRoomExcursion(roomId) {
   const { data } = await client.post(`/api/rooms/${roomId}/excursion`);
   return data;

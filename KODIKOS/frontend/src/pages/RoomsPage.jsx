@@ -1,6 +1,7 @@
 import { AlertTriangle, DoorOpen, Droplets, Flame, RotateCcw, Thermometer, Wind } from "lucide-react";
 import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
+import RoomHistoryChart from "../components/ui/RoomHistoryChart";
 import { formatTime } from "../utils/formatters";
 
 export default function RoomsPage({
@@ -121,6 +122,8 @@ export default function RoomsPage({
                   <p className="text-[11px] text-slate-500">{formatTime(room.last_updated)}</p>
                 </div>
               </div>
+
+              <RoomHistoryChart room={room} />
 
               {/* Demo Fault Controls (especially handy for ROOM-2 & ROOM-3 or offline demo) */}
               <div className="mt-4 flex items-center gap-2">

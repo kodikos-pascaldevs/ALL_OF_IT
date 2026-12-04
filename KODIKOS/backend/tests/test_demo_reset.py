@@ -10,7 +10,7 @@ import pytest
 
 from app.db import seed
 from app.db.session import get_session_factory
-from app.repositories import lot_repo, setting_repo
+from app.repositories import lot_repo, reading_repo, setting_repo
 
 
 def _reset(client, confirm: str = "RESET"):
@@ -117,6 +117,25 @@ def test_new_lots_after_reset_do_not_reuse_an_id(client):
 
     assert created["lot_id"] not in _lot_ids(client)[:-1]
     assert created["lot_id"] not in {lot.lot_id for lot in seed.create_initial_lots()}
+
+
+def test_reset_replaces_the_history_with_a_clean_seeded_one(client):
+    """Reset must not keep an excursion in the record it just declared clean."""
+    client.post("/api/rooms/ROOM-1/excursion")
+    with get_session_factory()() as session:
+        polluted = reading_repo.count(session, "ROOM-1")
+
+    _reset(client)
+
+    with get_session_factory()() as session:
+        restored = reading_repo.list_for_room(session, "ROOM-1", limit=5000)
+
+    expected = len(seed.create_initial_readings()) // len(seed.create_initial_rooms())
+    assert len(restored) == expected
+    assert len(restored) < polluted
+    assert {row.source for row in restored} == {"SIMULATOR"}
+    room = next(r for r in client.get("/api/rooms").json() if r["room_id"] == "ROOM-1")
+    assert room["excursion_active"] is False
 
 
 def test_reset_leaves_no_orphan_lots(client):

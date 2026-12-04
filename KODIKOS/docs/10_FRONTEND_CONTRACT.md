@@ -119,6 +119,17 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 | **User-visible change** | The demo can be re-run between judge visits without touching files. After reset the screen must reload its data, and the simulated-time banner must disappear (`offset_hours` is 0). |
 | **Done check** | Verified live: with 10 lots and the clock at +71 h, `confirm: "reset"` → 400; `confirm: "RESET"` → 200, 9 seed lots `LOT-101…LOT-109`, clock 0, occupancy back to 30.32 / 24.58 / 17.50 m³. |
 
+### TASK-13 — room temperature history and chart
+**Status: API READY · UI READY**
+
+| | |
+|---|---|
+| **Inputs** | `—` for normal use (readings arrive from the simulator or a sensor). The chart always asks for the **last 24 h**; a range selector is P1 polish, not required for the demo. |
+| **Outputs** | Every room card shows a **temperature line chart for the last 24 h**, a dashed line at the room's target temperature, and **min / now / max** in °C. The reading count is shown so an empty graph is distinguishable from a flat one. If the request fails, the card says **"History unavailable"** — never a flat line that looks like a healthy room. |
+| **API** | `GET /api/rooms/{room_id}/readings?from&to&limit` → oldest first; each point carries `reading_id, room_id, ts, temp_c, humidity_pct, ethylene_ppm, door_open, source`. Filters are inclusive and normalised to UTC; `limit` is 1–5000 (default 500). Unknown room → **404**, bad timestamp or limit → **422**. |
+| **User-visible change** | A room now has a past, not just a number. The demo can show "the room held 4 °C all night" instead of asserting it. |
+| **Done check** | Verified live: `GET /api/rooms/ROOM-1/readings?limit=2` returns the two newest points, oldest first; an unknown room returns 404; `from=nope` returns 422 with `INVALID_INPUT`. A fresh demo is seeded with a **24 h simulated history** (`source = SIMULATOR`) so the chart is populated on first boot, and **Demo reset** clears the readings and reseeds that history in the same transaction. The chart header states the span it actually covers, so a long-running demo cannot show 2 h under a "24 h" label. |
+
 ---
 
 ### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
@@ -288,4 +299,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-09 | Simulated clock: lots carry `received_at`, 24 h costs one day, offset persists, demo banner required. |
 | 2026-12-04 | TASK-10 | Demo reset: one transaction restores the seed and today's clock; wrong confirmation is refused. |
 | 2026-12-04 | TASK-12 | Telemetry ingest + `reading` table; machine key; every error is now `{code, detail}`. |
+| 2026-12-04 | TASK-13 | Reading history: `GET /rooms/{id}/readings`; each room card gains a 24 h temperature chart; seeded backfill labelled `SIMULATOR`. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

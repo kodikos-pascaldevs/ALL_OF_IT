@@ -47,6 +47,8 @@ def _room(client, room_id: str) -> dict:
 
 
 def test_a_valid_reading_is_stored_and_acknowledged(client, keyed, session):
+    before = reading_repo.count(session, "ROOM-1")
+
     response = _post(client)
 
     assert response.status_code == 201, response.text
@@ -55,7 +57,7 @@ def test_a_valid_reading_is_stored_and_acknowledged(client, keyed, session):
     assert body["room_id"] == "ROOM-1"
     assert body["ts"]
     assert body["room_status"] == "LIVE"
-    assert reading_repo.count(session, "ROOM-1") == 1
+    assert reading_repo.count(session, "ROOM-1") == before + 1
 
 
 def test_the_server_stamps_the_timestamp(client, keyed, session):
@@ -88,7 +90,9 @@ def test_readings_accumulate_into_a_history(client, keyed, session):
     for temp in (4.0, 4.5, 5.0):
         assert _post(client, {**VALID, "temp_c": temp}).status_code == 201
 
-    history = reading_repo.list_for_room(session, "ROOM-1")
+    # The seeded 24 h backfill is older than these three samples, so the newest
+    # three are exactly the ones just ingested.
+    history = reading_repo.list_for_room(session, "ROOM-1", limit=3)
 
     assert [row.temp_c for row in history] == [4.0, 4.5, 5.0], "history must be chronological"
 
@@ -178,6 +182,8 @@ def test_a_missing_key_header_is_a_401(client, keyed):
 
 
 def test_readings_are_append_only(client, keyed, session):
+    before = reading_repo.count(session, "ROOM-1")
+
     _post(client, {**VALID, "temp_c": 4.0})
     first = reading_repo.latest(session, "ROOM-1")
 
@@ -185,7 +191,7 @@ def test_readings_are_append_only(client, keyed, session):
 
     session.refresh(first)
     assert first.temp_c == 4.0, "an earlier reading was overwritten"
-    assert reading_repo.count(session, "ROOM-1") == 2
+    assert reading_repo.count(session, "ROOM-1") == before + 2
 
 
 def test_the_same_room_and_timestamp_cannot_be_stored_twice(client, keyed, session):

@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -30,14 +30,14 @@ from app.core.security import require_telemetry_key
 from app.db import seed
 from app.db.bootstrap import prepare_database
 from app.db.session import check_database, get_db, get_session_factory
-from app.domain.clock import utc_now_iso
+from app.domain.clock import iso_utc_bound, utc_now_iso
 from app.domain.crops import CROP_PROFILES
 from app.domain.lot_factory import build_new_lot
-from app.repositories import lot_repo, room_repo
+from app.repositories import lot_repo, reading_repo, room_repo
 from app.schemas.demo import ClockAdvance, ClockState, ResetRequest, ResetResult
 from app.schemas.lot import LotCreate, LotRecord
 from app.schemas.room import RoomState, RoomView
-from app.schemas.telemetry import TelemetryAccepted, TelemetryIn
+from app.schemas.telemetry import ReadingRecord, TelemetryAccepted, TelemetryIn
 from app.services import clock as clock_service
 from app.services import demo as demo_service
 from app.services import occupancy as occupancy_service
@@ -293,6 +293,46 @@ def get_rooms(db: Session = Depends(get_db)):
             )
         )
     return views
+
+
+@app.get("/api/rooms/{room_id}/readings", response_model=List[ReadingRecord])
+def get_room_readings(
+    room_id: str,
+    from_ts: Optional[str] = Query(default=None, alias="from"),
+    to_ts: Optional[str] = Query(default=None, alias="to"),
+    limit: int = Query(default=500, ge=1, le=5000),
+    db: Session = Depends(get_db),
+):
+    """Temperature/humidity history for one room, oldest first.
+
+    The server owns the clock: readings are stamped on arrival, so a caller can
+    only choose the window it reads, never the time a sample claims to describe.
+    Filters are normalised to UTC before comparison, because two ISO strings with
+    different offsets do not sort chronologically as text.
+    """
+    if room_repo.get_room(db, room_id) is None:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    bounds = {}
+    for name, value in (("from", from_ts), ("to", to_ts)):
+        if value is None:
+            continue
+        try:
+            bounds[name] = iso_utc_bound(value, upper=(name == "to"))
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail=f"{name}: must be an ISO 8601 timestamp",
+            ) from None
+
+    rows = reading_repo.list_for_room(
+        db,
+        room_id,
+        since=bounds.get("from"),
+        until=bounds.get("to"),
+        limit=limit,
+    )
+    return [reading_repo.to_schema(row) for row in rows]
 
 
 @app.post("/api/rooms/{room_id}/excursion", response_model=RoomState)

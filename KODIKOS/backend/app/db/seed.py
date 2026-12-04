@@ -9,6 +9,7 @@ occupancy only tells the truth when a room has a capacity it can approach.
 
 from __future__ import annotations
 
+import random
 from datetime import timedelta
 from typing import Dict, List
 
@@ -17,11 +18,16 @@ from sqlalchemy.orm import Session
 from ..domain.clock import utc_now
 from ..domain.crops import get_profile, volume_m3_for
 from ..domain.shelf_life import classify_urgency, compute_safe_days
-from ..repositories import lot_repo, room_repo, setting_repo
+from ..repositories import lot_repo, reading_repo, room_repo, setting_repo
 from ..schemas.lot import LotRecord
 from ..schemas.room import RoomState
 
 DEMO_SEED = 42
+
+# A room chart needs a past as well as a present, otherwise every fresh demo opens
+# on an empty graph. The history below is simulated and labelled as such.
+READING_HISTORY_HOURS = 24
+READING_HISTORY_STEP_MIN = 15
 
 # (room_id, name, crop, capacity_m3, target_temp_c, max_humidity_pct, max_ethylene_ppm)
 _SEED_ROOMS = (
@@ -119,6 +125,33 @@ def create_initial_lots() -> List[LotRecord]:
     return lots
 
 
+def create_initial_readings() -> List[dict]:
+    """A deterministic 24-hour history so the room chart is populated on first boot.
+
+    The values are simulated observations around each room's target. ``source`` is
+    ``SIMULATOR``, so a measured reading can never be confused with this backfill.
+    """
+    now = utc_now()
+    rng = random.Random(DEMO_SEED)
+    readings: List[dict] = []
+    steps = int(READING_HISTORY_HOURS * 60 / READING_HISTORY_STEP_MIN)
+
+    for room_id, _name, _crop, _capacity, target_temp, max_rh, _max_eth in _SEED_ROOMS:
+        for step in range(steps, -1, -1):
+            readings.append(
+                {
+                    "room_id": room_id,
+                    "ts": (now - timedelta(minutes=step * READING_HISTORY_STEP_MIN)).isoformat(),
+                    "temp_c": round(target_temp + rng.uniform(-0.3, 0.6), 1),
+                    "humidity_pct": round(max_rh - 2.0 + rng.uniform(-1.5, 2.0), 1),
+                    "ethylene_ppm": round(max(1.0, 3.5 + rng.uniform(-0.8, 1.2)), 1),
+                    "door_open": False,
+                    "source": "SIMULATOR",
+                }
+            )
+    return readings
+
+
 def seed_if_empty(session: Session) -> bool:
     """Populate an empty database with the demo dataset. Idempotent.
 
@@ -130,8 +163,27 @@ def seed_if_empty(session: Session) -> bool:
 
     for room in create_initial_rooms().values():
         room_repo.add_room(session, room)
+    # Flush the rooms first: lots and readings carry a foreign key to them, and a
+    # reading has no ORM relationship to order it before its room.
+    session.flush()
     for lot in create_initial_lots():
         lot_repo.add_lot(session, lot)
+    session.flush()
+
+    latest: Dict[str, dict] = {}
+    for reading in create_initial_readings():
+        reading_repo.add(session, **reading)
+        latest[reading["room_id"]] = reading
+
+    # The room row caches the latest observation. Take it from the last point of
+    # the history, so the room card and the chart cannot show different numbers
+    # for the same moment.
+    for room_id, point in latest.items():
+        row = room_repo.get_room(session, room_id)
+        row.temp_c = point["temp_c"]
+        row.humidity_pct = point["humidity_pct"]
+        row.ethylene_ppm = point["ethylene_ppm"]
+        row.last_updated = point["ts"]
 
     setting_repo.put(session, setting_repo.KEY_SCHEMA_VERSION, setting_repo.SCHEMA_VERSION)
     setting_repo.put(session, setting_repo.KEY_DEMO_SEED, str(DEMO_SEED))
