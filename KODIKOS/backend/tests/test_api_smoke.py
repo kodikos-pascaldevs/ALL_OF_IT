@@ -16,6 +16,7 @@ def test_health_reports_the_telemetry_source(client):
     assert body["telemetry_source"] == "simulator"
     assert body["mqtt_connected"] is False
     assert body["wokwi_live"] is False
+    assert body["database"] == "ok"
 
 
 def test_rooms_are_listed_without_equipment_fields(client):

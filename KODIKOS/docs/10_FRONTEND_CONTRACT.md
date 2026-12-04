@@ -69,6 +69,19 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 
 ---
 
+### TASK-06 — SQLite persistence and repository layer
+**Status: API READY · UI READY (no visible change)**
+
+| | |
+|---|---|
+| **Inputs** | `—` None. Database location is operator configuration: `SMARTSTOCK_DATABASE_URL` (default: `sqlite:///./smartstock.db` inside `KODIKOS/backend`). |
+| **Outputs** | **Nothing resets when the backend restarts.** Every lot, room and setting survives. `GET /api/health` now also returns `database: "ok" | "error"`, so the UI can show a storage problem honestly instead of an empty list that looks like "no lots". |
+| **API** | Unchanged endpoints and payloads; `GET /api/health` adds `database`. |
+| **User-visible change** | None by design. The win is what stops happening: refresh/restart no longer wipes the demo mid-judging. |
+| **Done check** | Create a lot → restart the API → the lot is still there. Verified: `LOT-105` created, both processes restarted, `LOT-105` still returned. |
+
+---
+
 ### Slice 1 — `T06–T11, T18` Persistence, three rooms, capacity, clock, seed
 **Status: PLANNED**
 
@@ -216,4 +229,5 @@ One row per input, so validation is not invented twice.
 |---|---|---|
 | 2026-12-04 | TASK-03 | Control path removed. Rooms screen is read-only; relay fields gone from API. |
 | 2026-12-04 | TASK-04 | Simulator is the default source. MQTT is opt-in and private; `/api/health` adds `telemetry_source`. |
+| 2026-12-04 | TASK-06 | SQLite persistence. Data survives a restart; `/api/health` adds `database`. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

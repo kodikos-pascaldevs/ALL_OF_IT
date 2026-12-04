@@ -84,6 +84,14 @@ stop() {
       else
         kill "$pid" 2>/dev/null || true
       fi
+      for _ in $(seq 1 20); do
+        is_running "$pid_file" || break
+        sleep 0.25
+      done
+      if is_running "$pid_file"; then
+        echo "WARNING: $name (pid $pid) did not stop; leaving its pid file in place" >&2
+        continue
+      fi
       echo "stopped $name"
     fi
     rm -f "$pid_file"
