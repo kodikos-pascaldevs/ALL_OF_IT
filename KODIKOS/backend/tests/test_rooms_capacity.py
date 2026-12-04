@@ -130,6 +130,49 @@ def test_lot_count_drops_when_a_lot_is_dispatched(client, session, dispatch_via_
     assert _room(client, "ROOM-1")["lot_count"] == before - 1
 
 
+def test_room_lots_lists_only_the_lots_physically_present(client, session):
+    expected = [
+        lot.lot_id
+        for lot in lot_repo.list_lots(session)
+        if lot.room_id == "ROOM-1" and lot.status in ("IN_STORAGE", "HELD")
+    ]
+
+    response = client.get("/api/rooms/ROOM-1/lots")
+
+    assert response.status_code == 200
+    assert {lot["lot_id"] for lot in response.json()} == set(expected)
+    assert len(response.json()) == _room(client, "ROOM-1")["lot_count"]
+
+
+def test_room_lots_are_ordered_soonest_to_expire_first(client):
+    lots = client.get("/api/rooms/ROOM-1/lots").json()
+    remaining = [lot["safe_days_remaining"] for lot in lots]
+    assert remaining == sorted(remaining)
+
+
+def test_room_lots_drops_a_lot_once_it_is_dispatched(client, session, dispatch_via_order):
+    before = {lot["lot_id"] for lot in client.get("/api/rooms/ROOM-1/lots").json()}
+    lot = next(
+        row
+        for row in lot_repo.list_lots(session)
+        if row.room_id == "ROOM-1"
+        and row.status == "IN_STORAGE"
+        and row.safe_days_remaining > 0
+    )
+
+    dispatch_via_order(lot.lot_id)
+
+    after = {row["lot_id"] for row in client.get("/api/rooms/ROOM-1/lots").json()}
+    assert lot.lot_id in before
+    assert lot.lot_id not in after
+
+
+def test_room_lots_404_for_an_unknown_room(client):
+    response = client.get("/api/rooms/ROOM-NOPE/lots")
+    assert response.status_code == 404
+    assert response.json()["code"] == "NOT_FOUND"
+
+
 def test_over_capacity_intake_is_refused(client, session):
     room = _room(client, "ROOM-1")
     # Volume needed to exceed what is left, converted back to kilograms.

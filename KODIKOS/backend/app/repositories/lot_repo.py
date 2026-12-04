@@ -63,6 +63,27 @@ def list_by_room(session: Session, room_id: str, status: str = "IN_STORAGE") -> 
     return list(session.scalars(statement))
 
 
+def list_occupying_in_room(
+    session: Session, room_id: str, statuses: Iterable[str] = ("IN_STORAGE", "HELD")
+) -> List[LotRow]:
+    """The lots physically in one room, FEFO order.
+
+    Uses the same statuses as occupancy and the lot count, so "3 lots in storage"
+    and the list behind it can never disagree. Ordered soonest-to-expire first,
+    then by value, then id - the same order the dispatch queue uses.
+    """
+    statement = (
+        select(LotRow)
+        .where(LotRow.room_id == room_id, LotRow.status.in_(tuple(statuses)))
+        .order_by(
+            LotRow.safe_days_remaining.asc(),
+            LotRow.value_dzd.desc(),
+            LotRow.lot_id.asc(),
+        )
+    )
+    return list(session.scalars(statement))
+
+
 def get_lot(session: Session, lot_id: str) -> Optional[LotRow]:
     return session.get(LotRow, lot_id)
 

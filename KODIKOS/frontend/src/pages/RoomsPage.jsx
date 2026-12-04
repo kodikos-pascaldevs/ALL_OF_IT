@@ -3,6 +3,7 @@ import Card from "../components/ui/Card";
 import Badge from "../components/ui/Badge";
 import RoomHistoryChart from "../components/ui/RoomHistoryChart";
 import RoomExcursionLog from "../components/ui/RoomExcursionLog";
+import RoomLots from "../components/ui/RoomLots";
 import AlertLog from "../components/ui/AlertLog";
 import { formatAge, formatTime } from "../utils/formatters";
 
@@ -134,6 +135,8 @@ export default function RoomsPage({
                 </div>
                 <Badge variant={badgeVariant}>{badgeLabel}</Badge>
               </div>
+
+              <RoomLots roomId={room.room_id} lotCount={room.lot_count} />
 
               {isStale && (
                 <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">

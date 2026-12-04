@@ -93,6 +93,17 @@ Removing `POST /rooms/{id}/command`, the relay fields, the MQTT command topic an
 | **Screen** | Rooms: a bar per room with used / capacity m³ and %. Intake: free space for the selected room, and the 409 reason in the form. Today: "space left" KPI. |
 | **Done check** | Verified live: ROOM-2 went 24.58 → 29.58 m³ when 1200 kg of tomatoes (5.0 m³) was added; 90 t was refused with 409; dispatching a lot freed its volume; occupancy was identical after a restart. |
 
+### TASK-08b — what is inside a room
+**Status: API READY · UI READY**
+
+| | |
+|---|---|
+| **Inputs** | None beyond opening a room card. |
+| **Outputs** | The lots physically inside one room, soonest-to-expire first. Each row carries `lot_id, crop, weight_kg, days_in_storage, safe_days_remaining, urgency, status, estimate_unconfirmed`. Uses the **same `IN_STORAGE`/`HELD` rule** as occupancy and `lot_count`, so the list behind "N lots in storage" always matches the number on the card; a dispatched or written-off lot disappears immediately. A lot in a stale room is flagged `estimate_unconfirmed`. |
+| **API** | `GET /api/rooms/{room_id}/lots` → FEFO order; unknown room → **404 `NOT_FOUND`**. |
+| **Screen** | Each room card has a **"Show lots (N)"** toggle that fetches on demand (the rooms list stays light) and lists `LOT-101 · citrus · 2500 kg / 3.1 d left · WARNING`. |
+| **Done check** | Verified live: ROOM-1 returns LOT-101 (3.1 d), LOT-102 (11.4 d), LOT-104 (12.5 d) in that order; the list length equals `lot_count`; `ROOM-NOPE` → 404; dispatching a lot removes it from the list. |
+
 ---
 
 ### TASK-09 — simulated clock and demo mode
@@ -362,4 +373,5 @@ One row per input, so validation is not invented twice.
 | 2026-12-04 | TASK-16 | Alert log: `GET /alerts`, `POST /alerts/{id}/ack`; stale alerts auto-close on recovery, excursion alerts stay open until acked; derived escalation after 10 min; Alerts panel on Rooms. |
 | 2026-12-04 | TASK-34/36 | Dispatch orders: propose (`PENDING`, moves no lot) then named approve/reject; expired, held and stale lots refused; direct `/lots/{id}/dispatch` removed. |
 | 2026-12-04 | TASK-08 | `GET /rooms` adds derived `lot_count`; each room card shows "N lots in storage · used / capacity m³". |
+| 2026-12-04 | TASK-08b | `GET /rooms/{id}/lots` lists the lots physically in a room (FEFO); each room card gains a "Show lots (N)" toggle. |
 | 2026-12-04 | — | File created. Slices 1–7 seeded as PLANNED. |

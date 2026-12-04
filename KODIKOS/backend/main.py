@@ -328,6 +328,25 @@ def get_rooms(db: Session = Depends(get_db)):
     return views
 
 
+@app.get("/api/rooms/{room_id}/lots", response_model=List[LotRecord])
+def get_room_lots(room_id: str, db: Session = Depends(get_db)):
+    """The lots physically inside one room.
+
+    Same ``IN_STORAGE``/``HELD`` rule as occupancy and ``lot_count``, so the list
+    behind "N lots in storage" always matches the number on the card. Ordered
+    soonest-to-expire first. A lot in a stale room is flagged
+    ``estimate_unconfirmed``, because its remaining life may have drifted.
+    """
+    if room_repo.get_room(db, room_id) is None:
+        raise HTTPException(status_code=404, detail="Room not found")
+
+    stale = freshness_service.stale_room_ids(db)
+    return [
+        lot_repo.to_schema(row, estimate_unconfirmed=row.room_id in stale)
+        for row in lot_repo.list_occupying_in_room(db, room_id)
+    ]
+
+
 @app.get("/api/rooms/{room_id}/readings", response_model=List[ReadingRecord])
 def get_room_readings(
     room_id: str,
