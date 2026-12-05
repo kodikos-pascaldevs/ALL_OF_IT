@@ -148,6 +148,10 @@ python simulation/fefo_vs_fifo_sim.py
 
 ---
 
+## Demo video link
+
+https://drive.google.com/drive/folders/1p8S84W1i5MXcIG81Lim3dzjhcwhkDy-k
+
 ## Disclaimer & License
 
 - **Estimated remaining commercial life** is a configurable Q10-style heuristic derived from crop profiles, intake quality, pre-arrival delay, and temperature history. It is not machine learning and not a commercial guarantee.
