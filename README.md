@@ -1,102 +1,154 @@
 # SmartStock Agro
 
-**Decision support for cold-store dispatch.** Shows which lot to ship first, why that lot and not another, and what value is at risk.
+**Decision support for cold-store dispatch.** SmartStock Agro monitors cold-chamber telemetry, estimates remaining commercial shelf life using a transparent Q10 spoilage heuristic, ranks lots for FEFO (First-Expired, First-Out) dispatch, and tracks approval workflows for loading orders.
 
-> Not a refrigeration controller. The system reads sensor data and recommends; it **cannot** switch cooling, ventilation, or any equipment. That is a deliberate design boundary, enforced by tests.
+> **Design Boundary:** SmartStock Agro is strictly read-only with respect to facility equipment. It ingests sensor telemetry and recommends dispatch priorities; it **cannot** control refrigeration, ventilation, or relays.
 
 ---
 
-## Quick start
+## Architecture Overview
+
+```text
+smart-stock/
+├── backend/       FastAPI REST API, SQLAlchemy persistence, Q10 domain engine, simulator
+├── frontend/      React + Vite + Tailwind CSS UI (with offline dataset fallback)
+├── simulation/    Standalone 50-lot dispatch benchmark (Ad-hoc vs. FIFO vs. Dynamic FEFO)
+├── scripts/       POSIX dev runner (dev.sh) for starting/stopping both servers
+├── docs/          Specifications, architecture decisions, audit, and frontend contract
+└── iot_wokwi/     Optional ESP32 + DHT22 Wokwi sensor fixture (not required for local run)
+```
+
+For component-specific setup, endpoints, and architecture details, see:
+- **Backend Guide:** [backend/README.md](./backend/README.md)
+- **Frontend Guide:** [frontend/README.md](./frontend/README.md)
+- **Documentation Index:** [docs/00_INDEX.md](./docs/00_INDEX.md)
+
+---
+
+## Prerequisites
+
+- **Python 3.10+** (with `venv` and `pip`)
+- **Node.js 18+** and **npm**
+- **Bash** *(optional — only required if using `scripts/dev.sh` on Linux, macOS, WSL, or Git Bash)*
+
+No external database server, MQTT broker, or IoT hardware is required for local development. By default, the backend initializes a local SQLite database (`backend/smartstock.db`) with deterministic seed data and runs an in-process Python sensor simulator.
+
+---
+
+## Quick Start
+
+### Option A: Automated Runner (Linux / macOS / Git Bash)
+
+From the repository root, run:
 
 ```bash
-cd KODIKOS
 ./scripts/dev.sh start
 ```
 
-Open **http://127.0.0.1:5173**. The app uses a built-in Python simulator, so it needs **no network, no broker and no hardware**.
+On the first run, this creates `backend/.venv`, installs backend dependencies, installs `frontend/node_modules`, starts the API on `127.0.0.1:8000` and the UI on `127.0.0.1:5173`, and waits until `/api/health` responds.
 
-Screens: **Dashboard** (shelf-life countdown + value at risk), **Rooms** (live telemetry, history, alerts), **Queue** (FEFO ranking, propose dispatch), **Lot detail** (Q10 breakdown, timeline), **Orders & Verify** (propose → named approval → loading record).
-
-| Command | What it does |
+| Command | Description |
 |---|---|
-| `./scripts/dev.sh start` | install deps on first run, start backend + frontend |
-| `./scripts/dev.sh status` | what is running, plus API health |
-| `./scripts/dev.sh logs` | tail both logs |
-| `./scripts/dev.sh test` | run the backend test suite |
-| `./scripts/dev.sh stop` | stop both servers |
+| `./scripts/dev.sh start` | Install missing dependencies, start backend + frontend, wait for health |
+| `./scripts/dev.sh status` | Show running PIDs and query `/api/health` |
+| `./scripts/dev.sh logs` | Tail the last 50 lines of backend and frontend logs |
+| `./scripts/dev.sh test` | Install dev dependencies if needed and run `pytest` |
+| `./scripts/dev.sh stop` | Stop both background servers |
 
-Manual equivalent:
+---
 
+### Option B: Manual Setup (Cross-Platform)
+
+Run the backend and frontend in two separate terminals from the repository root.
+
+#### 1. Start the Backend API (`:8000`)
+
+**Linux / macOS:**
 ```bash
-# terminal 1 - API on :8000
-cd KODIKOS/backend
-python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+cd backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
 .venv/bin/uvicorn main:app --reload --port 8000
-
-# terminal 2 - UI on :5173
-cd KODIKOS/frontend
-npm install && npm run dev
 ```
 
-## Tests
+**Windows (PowerShell):**
+```powershell
+cd backend
+python -m venv .venv
+.venv\Scripts\pip.exe install -r requirements-dev.txt
+.venv\Scripts\uvicorn.exe main:app --reload --port 8000
+```
+
+#### 2. Start the Frontend UI (`:5173`)
+
+**Linux / macOS / Windows (PowerShell):**
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+---
+
+## Verifying the Setup
+
+Once both servers are running:
+
+1. **Open the Web UI:** Navigate to [http://127.0.0.1:5173](http://127.0.0.1:5173) (or `http://localhost:5173`).
+2. **Check API Health:** Open [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health) — it should return HTTP `200` with `telemetry_source` set to `"simulator"` (or `"Simulator"`).
+3. **Explore API Docs:** Open Swagger UI at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+> **Note:** If the backend is offline, the frontend automatically falls back to a bundled read-only dataset (`frontend/src/offline/dataset.json`) so the interface remains browsable.
+
+---
+
+## Running Tests
+
+### Backend (`pytest`)
 
 ```bash
-cd KODIKOS/backend && .venv/bin/python -m pytest   # 236 backend tests
-cd KODIKOS/frontend && npm test                     # 21 frontend tests
+# Linux / macOS
+cd backend && .venv/bin/python -m pytest
+
+# Windows (PowerShell)
+cd backend; .venv\Scripts\python.exe -m pytest
 ```
 
-**Backend (236 tests)** covering: the no-equipment-control boundary, validated telemetry and the telemetry key, room
-history, the simulated clock, rooms and capacity, persistence across restart, demo reset, the lot lifecycle
-(hold/release/write-off), and the HTTP contract.
+### Frontend (`vitest`)
 
-**Frontend (21 tests)** pinning the pure shelf-life math (5-component breakdown, FEFO status policy) and the
-UI→backend contract (the exact order and lot-lifecycle URLs and payloads), so a moved route fails a test
-instead of a demo.
+```bash
+cd frontend
+npm test
+```
 
-## Configuration
+---
 
-Defaults are safe: simulator as the telemetry source, no socket opened, CORS restricted to local dev. Overrides are environment variables, documented in [`backend/.env.example`](./backend/.env.example).
+## Configuration & Optional Modes
 
-Real sensors are **optional** and off by default:
+All backend settings are configured via `SMARTSTOCK_*` environment variables (see [`backend/.env.example`](./backend/.env.example) and [backend/README.md](./backend/README.md)). All frontend settings use `VITE_*` variables (see [frontend/README.md](./frontend/README.md)).
+
+### Optional: Live MQTT Sensors & Wokwi Firmware
+
+By default, `SMARTSTOCK_TELEMETRY_SOURCE=simulator` is active and no network sockets are opened. To connect a private MQTT broker instead:
 
 ```bash
 export SMARTSTOCK_TELEMETRY_SOURCE=mqtt
-export SMARTSTOCK_MQTT_HOST=coldstore.local   # a PRIVATE broker
+export SMARTSTOCK_MQTT_HOST=coldstore.local
 ```
 
-Public brokers are refused at startup, because anyone could then inject readings.
+Public brokers (such as `broker.hivemq.com` and `test.mosquitto.org`) are blocked at startup unless `SMARTSTOCK_MQTT_ALLOW_PUBLIC=true` is explicitly set. An optional ESP32 PlatformIO/Wokwi sensor sketch is located in [`iot_wokwi/`](./iot_wokwi).
 
-## Repo map
+### Optional: Standalone Dispatch Simulation
 
-```
-KODIKOS/
-├── backend/       FastAPI API, domain logic, tests
-├── frontend/      React + Vite + Tailwind UI
-├── simulation/    dispatch-policy benchmark
-├── scripts/       dev runner
-├── docs/          specification, audit, roadmap, design, frontend contract
-└── iot_wokwi/     OPTIONAL sensor fixture; not part of the live demo
+To run the 50-lot synthetic dispatch benchmark directly:
+
+```bash
+python simulation/fefo_vs_fifo_sim.py
 ```
 
-## Docs
+---
 
-Start at [`docs/00_INDEX.md`](./docs/00_INDEX.md).
+## Disclaimer & License
 
-| Doc | Purpose |
-|---|---|
-| `SPECIFICATION.md` | requirements, FR-01–FR-37 |
-| `02_IMPLEMENTATION_AUDIT.md` | requirement-by-requirement status |
-| `03_IMPLEMENTATION_ROADMAP.md` | task plan |
-| `08_P0_SYSTEM_DESIGN.md` | architecture, data model, APIs, flows |
-| `10_FRONTEND_CONTRACT.md` | what each screen needs as input and gives as output |
-
-## Status
-
-This is a work in progress. The protocol is:
-
-- **Estimated remaining commercial life** is a configurable heuristic from crop data, intake quality, delay and temperature history. It is not machine learning, and it is not a guarantee.
-- Historical benchmark figures from the early prototype are **not** product results and must not be quoted as such.
-
-## Licence
-
-Hackathon project — Kodikos 3.0.
+- **Estimated remaining commercial life** is a configurable Q10-style heuristic derived from crop profiles, intake quality, pre-arrival delay, and temperature history. It is not machine learning and not a commercial guarantee.
+- Hackathon project — **Kodikos 3.0**.
